@@ -7,8 +7,9 @@ hide = true
 run = '''
 mkdir -p Sources/chrome_cli/Generated
 version="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
+escaped_version="$(printf '%s' "$version" | sed 's/\\/\\\\/g; s/"/\\"/g')"
 tmp_file="$(mktemp)"
-printf '#if STAMPED_BUILD_VERSION\nenum BuildVersion { static let value = "%s" }\n#endif\n' "$version" > "$tmp_file"
+printf '#if STAMPED_BUILD_VERSION\nenum BuildVersion { static let value = "%s" }\n#endif\n' "$escaped_version" > "$tmp_file"
 if [ ! -f Sources/chrome_cli/Generated/BuildVersion.generated.swift ] || ! cmp -s "$tmp_file" Sources/chrome_cli/Generated/BuildVersion.generated.swift; then
   mv "$tmp_file" Sources/chrome_cli/Generated/BuildVersion.generated.swift
 else
