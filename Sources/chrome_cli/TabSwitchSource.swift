@@ -33,16 +33,7 @@ struct TabSwitchSource {
             emittedRows += 1
         }
 
-        if !cachedRows.isEmpty {
-            DebugLog.write("tabs switch source: returning cached rows only emittedRows=\(emittedRows)")
-            return
-        }
-
-        try emitLiveRows(
-            seenCompositeIDs: &seenCompositeIDs,
-            emittedRows: &emittedRows,
-            logPrefix: "tabs switch source"
-        )
+        DebugLog.write("tabs switch source: returning cached rows only emittedRows=\(emittedRows)")
     }
 
     func emitRowsToStdoutLive() throws {

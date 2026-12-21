@@ -20,7 +20,7 @@ enum RuntimeEnvironment {
         let browser = try resolver.resolve(options: options)
         return TabService(
             browser: browser,
-            automation: ScriptingBridgeTabAutomation(bundleId: browser.bundleId)
+            automation: AppleScriptTabAutomation(bundleId: browser.bundleId)
         )
     }
 

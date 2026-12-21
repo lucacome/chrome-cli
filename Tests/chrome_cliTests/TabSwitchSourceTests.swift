@@ -48,7 +48,7 @@ final class TabSwitchSourceTests: XCTestCase {
         XCTAssertEqual(TabSwitchRow.parse(tsvLine: emitted[1])?.compositeId, "1:11")
     }
 
-    func testWritesFreshCacheInStableStreamOrder() throws {
+    func testLiveWritesFreshCacheInStableStreamOrder() throws {
         let temp = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: temp) }
 
@@ -65,10 +65,35 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         let source = TabSwitchSource(service: service, cache: cache) { _ in }
-        try source.emitRowsToStdout()
+        try source.emitRowsToStdoutLive()
 
         let persisted = try cache.readRows()
         XCTAssertEqual(persisted.map(\ .compositeId), ["9:1", "9:2"])
+    }
+
+    func testEmptyCacheEmitsNothingWithoutLiveScan() throws {
+        let temp = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        let cache = TabSwitchCache(
+            bundleId: "com.brave.Browser",
+            environment: ["XDG_CACHE_HOME": temp.path]
+        )
+        let service = SwitchSourceService(
+            streamedTabs: [
+                TabRecord(windowId: 9, windowName: "W", tabId: 1, title: "A", url: "https://a"),
+            ]
+        )
+
+        var emitted: [String] = []
+        let source = TabSwitchSource(service: service, cache: cache) { line in
+            emitted.append(line)
+        }
+        try source.emitRowsToStdout()
+
+        XCTAssertTrue(emitted.isEmpty)
+        XCTAssertEqual(service.streamCalls, 0)
+        XCTAssertTrue(try cache.readRows().isEmpty)
     }
 
     func testRefreshCacheWritesFreshRows() throws {
@@ -284,6 +309,7 @@ final class TabSwitchSourceTests: XCTestCase {
 
 private final class SwitchSourceService: TabServicing {
     let streamedTabs: [TabRecord]
+    private(set) var streamCalls = 0
 
     init(streamedTabs: [TabRecord]) {
         self.streamedTabs = streamedTabs
@@ -298,6 +324,7 @@ private final class SwitchSourceService: TabServicing {
     }
 
     func streamTabs(_ emit: (TabRecord) throws -> Void) throws {
+        streamCalls += 1
         for tab in streamedTabs {
             try emit(tab)
         }

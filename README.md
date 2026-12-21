@@ -3,7 +3,7 @@
 ## Overview
 
 `chrome-cli` is a native Swift command line tool for controlling Chromium-based browsers on macOS.
-This release is a strict Swift rewrite (SwiftPM only) and uses native Apple Events via ScriptingBridge.
+This release is a strict Swift rewrite (SwiftPM only) and uses native Apple Events via `NSAppleScript`.
 
 ## Requirements
 
