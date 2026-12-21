@@ -91,7 +91,8 @@ Interactive fuzzy picker powered by `fzf`; requires an interactive terminal.
 - `Ctrl-U`: copy selected tab URL to clipboard
 - `Esc`, `Ctrl-C`: quit
 
-Rows are cached per browser under `$XDG_CACHE_HOME/chrome-cli` (or `~/.cache/chrome-cli`)
+Rows are cached per browser under `$XDG_CACHE_HOME/chrome-cli` (when `XDG_CACHE_HOME` is set),
+otherwise `~/.cache/chrome-cli`, or `NSTemporaryDirectory()/chrome-cli` if neither variable is set,
 and refreshed from live tabs on startup. `tabs switch` prints no success payload and exits with
 an error on non-TTY stdin/stdout.
 
@@ -151,7 +152,7 @@ Example:
 
 ```bash
 CHROME_CLI_DEBUG=1 ./.build/debug/chrome-cli tabs switch
-tail -f ~/Library/Logs/chrome-cli/chrome-cli.debug.log
+tail -f "${XDG_STATE_HOME:-$HOME/Library/Logs}/chrome-cli/chrome-cli.debug.log"
 ```
 
 ## Wrapper Scripts
