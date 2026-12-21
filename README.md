@@ -11,21 +11,24 @@ browser in System Settings → Privacy & Security → Automation.
 
 - macOS 13.0+
 - Swift 5.10+
+- mise (for build/test tasks)
 
 ## Build
 
-Use `make` targets so build-time version stamping runs consistently.
+Use `mise run` tasks so build-time version stamping runs consistently. A plain `swift build` also works and reports `dev` as its version.
 
 ```bash
-make test
-make release
+mise run test
+mise run release
 ```
 
-Binary path:
+Release builds are universal (arm64 and x86_64). Binary path:
 
 ```bash
-.build/release/chrome-cli
+mise run bin-path
 ```
+
+Other tasks include `mise run build`, `mise run test`, `mise run run -- <args>`, `mise run clean`, `mise run install`, and `mise run uninstall`.
 
 ## Browser Resolution
 
@@ -102,9 +105,10 @@ an error on non-TTY stdin/stdout.
 v2.0.0-3-gabc1234
 ```
 
-Version stamping is Make-driven and happens at build time via a generated source file
+Version stamping is mise-driven and happens at build time via a generated source file
 (`Sources/chrome_cli/Generated/BuildVersion.generated.swift`), which is intentionally untracked.
-`make build`/`make release` inject version metadata from `git describe --tags --always --dirty`.
+`mise run build`/`mise run release` inject version metadata from `git describe --tags --always --dirty`.
+Plain `swift build` uses the committed `dev` fallback in `Sources/chrome_cli/BuildVersion.swift`.
 If no git metadata is available, the fallback version is `dev`.
 
 ## Error Contract
@@ -177,8 +181,8 @@ chrome-cli --bundle-id <target-bundle-id> "$@"
 
 `.github/workflows/ci.yml` runs on pushes to `main`, pull requests, and version tags:
 
-1. runs `make test`
-2. builds the debug binary on branch/PR runs; builds the release binary on tags
+1. runs `mise run test`
+2. builds the debug binary on branch/PR runs; builds a universal release binary on tags
 3. on tags, packages the release artifact, publishes the release, and uploads the tarball and checksum
 4. on tags, opens a Homebrew formula bump PR for `chrome-cli` in `lucacome/homebrew-tap`
 

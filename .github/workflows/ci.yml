@@ -40,19 +40,22 @@ jobs:
           collapse-after: 30
         if: github.event_name != 'pull_request'
 
+      - name: Setup mise
+        uses: jdx/mise-action@v5.6.2
+
       - name: Show toolchain
         run: swift --version
 
       - name: Test
-        run: make test
+        run: mise run test
 
       - name: Build binary
         if: github.ref_type != 'tag'
-        run: make build
+        run: mise run build
 
       - name: Build release binary
         if: github.ref_type == 'tag'
-        run: make release
+        run: mise run release
 
       - name: Package release artifact
         id: artifact
@@ -61,8 +64,9 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${TAG:-${GITHUB_REF_NAME:-${GITHUB_REF##*/}}}"
+          BIN_PATH="$(mise run --quiet bin-path)"
           mkdir -p dist
-          cp ".build/release/${BINARY_NAME}" "dist/${BINARY_NAME}"
+          cp "${BIN_PATH}" "dist/${BINARY_NAME}"
           cp -R scripts "dist/scripts"
           chmod +x "dist/${BINARY_NAME}"
           chmod +x dist/scripts/*-cli
