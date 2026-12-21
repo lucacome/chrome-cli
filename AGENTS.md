@@ -29,7 +29,7 @@ All source files live in the single `chrome_cli` target under `Sources/chrome_cl
 - `TabSwitchCache.swift` — per-browser TSV cache under `$XDG_CACHE_HOME/chrome-cli` or `~/.cache/chrome-cli`. It is validated by schema version, browser PID, and 24h max age. Bump `cacheSchemaVersion` when the row format changes.
 - `TabSwitchSource.swift`, `TabSwitchModels.swift`, `TabSwitchHeader.swift`, `TabSwitchCacheAge.swift` — tab row construction, duplicate detection (URLs compared after stripping `#fragment`), cache reads/writes, and header/cache-age text.
 - `TabSwitchFZFRunner.swift`, `ShellEscaping.swift` — fzf argument/binding construction and shell escaping for commands embedded in fzf actions. Preserve quoting when changing bindings.
-- `DebugLog.swift` — `CHROME_CLI_DEBUG` logging to `CHROME_CLI_DEBUG_LOG`, else `$XDG_STATE_HOME/chrome-cli/chrome-cli.debug.log`, else `~/Library/Logs/chrome-cli/chrome-cli.debug.log`, else temp dir. Log files are created 0600 and symlinks are refused.
+- `DebugLog.swift` — `CHROME_CLI_DEBUG` logging to `CHROME_CLI_DEBUG_LOG`, else `$XDG_STATE_HOME/chrome-cli/chrome-cli.debug.log`, else `~/Library/Logs/chrome-cli/chrome-cli.debug.log`, else temp dir. Log files are created 0600; an existing symlink at the log file path or at the immediate log directory is refused, but symlinked ancestor directories are not checked (a dangling symlink at the log file path is replaced by a regular file).
 - `ToolLocator.swift` — resolves `fzf` and `pbcopy` from `PATH` for `tabs switch`.
 
 ## Testing

@@ -151,8 +151,9 @@ Override the path with `CHROME_CLI_DEBUG_LOG=/path/to/log.txt` (tilde is expande
 Example:
 
 ```bash
-CHROME_CLI_DEBUG=1 ./.build/debug/chrome-cli tabs switch
-tail -f "${XDG_STATE_HOME:-$HOME/Library/Logs}/chrome-cli/chrome-cli.debug.log"
+log_file="${TMPDIR:-/tmp}/chrome-cli.debug.log"
+CHROME_CLI_DEBUG=1 CHROME_CLI_DEBUG_LOG="$log_file" ./.build/debug/chrome-cli tabs switch
+tail -f "$log_file"
 ```
 
 ## Wrapper Scripts
