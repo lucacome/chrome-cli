@@ -46,6 +46,28 @@ final class TabSwitchCacheTests: XCTestCase {
         XCTAssertTrue(try reader.readRows().isEmpty)
     }
 
+    func testRejectsFutureDatedCache() throws {
+        let temp = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        let writtenAt = Date(timeIntervalSince1970: 1_000)
+        let writer = TabSwitchCache(
+            bundleId: "com.brave.Browser",
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 },
+            now: { writtenAt }
+        )
+        try writer.writeRows([sampleRow])
+
+        let reader = TabSwitchCache(
+            bundleId: "com.brave.Browser",
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 },
+            now: { writtenAt.addingTimeInterval(-1) }
+        )
+        XCTAssertTrue(try reader.readRows().isEmpty)
+    }
+
     func testAcceptsFreshCacheFromSamePid() throws {
         let temp = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: temp) }

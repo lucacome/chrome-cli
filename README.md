@@ -62,7 +62,7 @@ Set `OUTPUT_FORMAT=json` to get JSON output.
 [101:1001] README - https://github.com
 ```
 
-`tabs list` streams rows and flushes stdout as tabs are discovered.
+`tabs list` prints rows in browser order after the batched AppleScript scan completes.
 
 ### `tabs activate` (default text)
 

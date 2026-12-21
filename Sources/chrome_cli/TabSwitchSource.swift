@@ -23,6 +23,7 @@ struct TabSwitchSource {
         var emittedRows = 0
 
         let cachedRows = try cache.readRows()
+        // Cache-only by design: fzf's load binding runs _switch-source-live once to cover an empty or invalid cache.
         DebugLog.write("tabs switch source: cachedRows=\(cachedRows.count)")
         for row in cachedRows {
             guard seenCompositeIDs.insert(row.compositeId).inserted else {

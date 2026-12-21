@@ -55,7 +55,7 @@ struct TabSwitchCache {
 
         let currentPid = browserPidProvider()
         let age = now().timeIntervalSince(header.writtenAt)
-        guard header.browserPid == currentPid, age <= Self.maxAgeSeconds else {
+        guard header.browserPid == currentPid, age >= 0, age <= Self.maxAgeSeconds else {
             return []
         }
 

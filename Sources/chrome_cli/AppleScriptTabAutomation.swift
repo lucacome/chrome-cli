@@ -52,6 +52,7 @@ final class AppleScriptTabAutomation: TabAutomating {
 
     func streamTabs(_ emit: (TabRecord) throws -> Void) throws {
         try requireRunning()
+        // NSAppleScript returns one descriptor after the script completes; rows emit after the batched scan.
         let descriptor = try execute(listScript())
         for record in try Self.parseTabs(descriptor) {
             try emit(record)
@@ -99,9 +100,17 @@ final class AppleScriptTabAutomation: TabAutomating {
             set matchingWindows to (windows whose id is "\(windowId)")
             if (count of matchingWindows) is 0 then return false
             set w to item 1 of matchingWindows
-            set matchingTabs to (tabs of w whose id is "\(tabId)")
-            if (count of matchingTabs) is 0 then return false
-            set active tab of w to item 1 of matchingTabs
+            set tabProperties to properties of tabs of w
+            set tabIndex to 0
+            repeat with i from 1 to count of tabProperties
+                set tabItem to item i of tabProperties
+                if ((id of tabItem) as text) = "\(tabId)" then
+                    set tabIndex to i
+                    exit repeat
+                end if
+            end repeat
+            if tabIndex is 0 then return false
+            set active tab index of w to tabIndex
             set index of w to 1
             activate
             repeat 6 times

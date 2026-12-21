@@ -64,8 +64,9 @@ final class AppleScriptTabAutomationTests: XCTestCase {
         XCTAssertFalse(try automation.closeTab(windowId: 7, tabId: 10))
 
         XCTAssertTrue(scripts[0].contains("windows whose id is \"7\""))
-        XCTAssertTrue(scripts[0].contains("tabs of w whose id is \"10\""))
-        XCTAssertTrue(scripts[0].contains("set active tab of w to item 1 of matchingTabs"))
+        XCTAssertTrue(scripts[0].contains("properties of tabs of w"))
+        XCTAssertTrue(scripts[0].contains("set active tab index of w to tabIndex"))
+        XCTAssertFalse(scripts[0].contains("set active tab of w"))
         XCTAssertTrue(scripts[0].contains("set index of w to 1"))
         XCTAssertTrue(scripts[0].contains("activate"))
         XCTAssertTrue(scripts[0].contains("frontmost"))
@@ -97,6 +98,25 @@ final class AppleScriptTabAutomationTests: XCTestCase {
 
         _ = try automation.listTabs()
         XCTAssertTrue(captured.contains("tell application id \"com.example.\\\"quoted\\\"\""))
+    }
+
+    func testMalformedAppleScriptRowsThrowScriptFailure() {
+        let invalidRows = [
+            [["101", "Window", "1001"]],
+            [["101", "Window", "not-a-number", "Title", "https://example.com"]],
+        ]
+
+        for rows in invalidRows {
+            let automation = AppleScriptTabAutomation(
+                bundleId: "com.brave.Browser",
+                execute: { _ in Self.listDescriptor(rows) },
+                isRunning: { true }
+            )
+
+            XCTAssertThrowsError(try automation.listTabs()) { error in
+                XCTAssertEqual(error as? CLIError, .scriptFailure("Unexpected AppleScript tab output."))
+            }
+        }
     }
 
     func testAppleScriptErrorsBecomeScriptFailure() {
