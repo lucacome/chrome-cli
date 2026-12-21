@@ -1,0 +1,21 @@
+// Shared linters and pre-commit checks live in https://github.com/lucacome/common
+// add only repo-specific steps here and don't redefine shared step names.
+amends "hk:/git/github.com/lucacome/common@~main/hk.pkl"
+
+import "hk:/Builtins.pkl"
+
+steps {
+  ["shfmt"] = Builtins.shfmt
+  ["shellcheck"] = Builtins.shellcheck
+  ["swiftformat"] {
+    glob = List("**/*.swift")
+    check = "swiftformat --lint {{files}}"
+    fix = "swiftformat {{files}}"
+  }
+  // SwiftLint's portable build looks under xcode-select's developer dir for sourcekitd.
+  ["swiftlint"] {
+    glob = List("**/*.swift")
+    check = "TOOLCHAIN_DIR=${TOOLCHAIN_DIR:-$(xcode-select -p)} swiftlint lint --strict {{files}}"
+    fix = "TOOLCHAIN_DIR=${TOOLCHAIN_DIR:-$(xcode-select -p)} swiftlint --fix {{files}}"
+  }
+}

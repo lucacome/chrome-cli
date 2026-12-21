@@ -1,5 +1,5 @@
-import XCTest
 @testable import chrome_cli
+import XCTest
 
 final class TabSwitchSourceTests: XCTestCase {
     func testEmitsCachedRowsOnlyWhenCacheExists() throws {
@@ -110,7 +110,7 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         try cache.writeRows([
-            TabSwitchRow(compositeId: "1:1", windowId: 1, tabId: 1, display: "old", url: "https://old")
+            TabSwitchRow(compositeId: "1:1", windowId: 1, tabId: 1, display: "old", url: "https://old"),
         ])
 
         let service = SwitchSourceService(
@@ -138,12 +138,12 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         try cache.writeRows([
-            TabSwitchRow(compositeId: "1:1", windowId: 1, tabId: 1, display: "old", url: "https://old")
+            TabSwitchRow(compositeId: "1:1", windowId: 1, tabId: 1, display: "old", url: "https://old"),
         ])
 
         let service = SwitchSourceService(
             streamedTabs: [
-                TabRecord(windowId: 2, windowName: "W", tabId: 2, title: "Fresh", url: "https://fresh")
+                TabRecord(windowId: 2, windowName: "W", tabId: 2, title: "Fresh", url: "https://fresh"),
             ]
         )
 
@@ -235,7 +235,7 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         try cache.writeRows([
-            TabSwitchRow(compositeId: "1:1", windowId: 1, tabId: 1, display: "old", url: "https://old")
+            TabSwitchRow(compositeId: "1:1", windowId: 1, tabId: 1, display: "old", url: "https://old"),
         ])
 
         let service = SwitchSourceService(
@@ -268,11 +268,11 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         try cache.writeRows([
-            TabSwitchRow(compositeId: "1:1", windowId: 1, tabId: 1, display: "old", url: "https://old")
+            TabSwitchRow(compositeId: "1:1", windowId: 1, tabId: 1, display: "old", url: "https://old"),
         ])
 
         try cache.writeRows([
-            TabSwitchRow(compositeId: "2:2", windowId: 2, tabId: 2, display: "new", url: "https://new")
+            TabSwitchRow(compositeId: "2:2", windowId: 2, tabId: 2, display: "new", url: "https://new"),
         ])
 
         let finalRows = try cache.readRows()
@@ -294,7 +294,7 @@ final class TabSwitchSourceTests: XCTestCase {
 
         let service = SwitchSourceService(
             streamedTabs: [
-                TabRecord(windowId: 4, windowName: "W", tabId: 9, title: "Title", url: "https://example.com")
+                TabRecord(windowId: 4, windowName: "W", tabId: 9, title: "Title", url: "https://example.com"),
             ]
         )
 

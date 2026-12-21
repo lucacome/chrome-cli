@@ -55,7 +55,7 @@ struct ChromeCLI: ParsableCommand {
         subcommands: [
             TabsCommand.self,
             VersionCommand.self,
-            HelpCommand.self
+            HelpCommand.self,
         ]
     )
 
@@ -65,7 +65,7 @@ struct ChromeCLI: ParsableCommand {
     @Option(name: .long, help: "Override browser bundle id (takes precedence over --browser).")
     var bundleId: String?
 
-    nonisolated(unsafe) private static var invocationOptions: BrowserOptions = .default
+    private nonisolated(unsafe) static var invocationOptions: BrowserOptions = .default
 
     static var currentBrowserOptions: BrowserOptions {
         invocationOptions
@@ -120,7 +120,7 @@ struct TabsCommand: ParsableCommand {
             TabsSwitchDuplicateSourceCommand.self,
             TabsSwitchDuplicateSourceLiveCommand.self,
             TabsSwitchHeaderCommand.self,
-            TabsSwitchRefreshCommand.self
+            TabsSwitchRefreshCommand.self,
         ]
     )
 

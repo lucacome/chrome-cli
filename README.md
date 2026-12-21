@@ -28,7 +28,9 @@ Release builds are universal (arm64 and x86_64). Binary path:
 mise run bin-path
 ```
 
-Other tasks include `mise run build`, `mise run test`, `mise run run -- <args>`, `mise run clean`, `mise run install`, and `mise run uninstall`.
+Other tasks include `mise run build`, `mise run test`, `mise run lint`, `mise run format`, `mise run run -- <args>`, `mise run clean`, `mise run install`, and `mise run uninstall`.
+
+Linting and formatting use `hk` with the shared config from `lucacome/common`, plus SwiftLint, SwiftFormat, `shfmt`, and `shellcheck`. Run `mise run lint` / `mise run format`, and `hk install` once to enable the pre-commit hooks.
 
 ## Browser Resolution
 

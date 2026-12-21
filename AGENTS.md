@@ -12,6 +12,9 @@ Use the mise tasks so build-time version stamping runs consistently:
 - `mise run build` — debug build
 - `mise run release` — universal release build (arm64 and x86_64)
 - `mise run run -- <args>` — run the debug binary
+- `mise run lint` (alias `l`) — run `hk check --all`
+- `mise run format` (alias `fmt`) — run `hk fix --all`
+- `mise run postlint` — fail if formatting or auto-fixes left changes
 - `mise run clean` — remove build artifacts and `Sources/chrome_cli/Generated/BuildVersion.generated.swift`
 - `mise run install` / `mise run uninstall` — install or remove the release binary
 - `mise run bin-path` — print the release binary path
@@ -34,9 +37,15 @@ All source files live in the single `chrome_cli` target under `Sources/chrome_cl
 - `DebugLog.swift` — `CHROME_CLI_DEBUG` logging to `CHROME_CLI_DEBUG_LOG`, else `$XDG_STATE_HOME/chrome-cli/chrome-cli.debug.log`, else `~/Library/Logs/chrome-cli/chrome-cli.debug.log`, else temp dir. Log files are created 0600; an existing symlink at the log file path or at the immediate log directory is refused, but symlinked ancestor directories are not checked (a dangling symlink at the log file path is replaced by a regular file).
 - `ToolLocator.swift` — resolves `fzf` and `pbcopy` from `PATH` for `tabs switch`.
 
+## Tooling
+
+- `hk.pkl` amends the shared config in `lucacome/common` and adds Swift (`swiftlint`, `swiftformat`) and shell (`shfmt`, `shellcheck`) steps. Check `lucacome/common` for shared linters and hooks.
+- `.swiftformat` controls automatic formatting; `.swiftlint.yml` disables `trailing_comma` because SwiftFormat owns that formatting decision and relaxes size limits for the existing codebase.
+- Run `mise run format` after lint fixes; it uses `hk fix --all`. Pre-commit hooks run the same shared checks and require `hk install` once per clone.
+
 ## Testing
 
 - Use XCTest with `@testable import chrome_cli`.
 - Never drive a real browser in tests. Inject `TabAutomating` fakes, initializer dependencies (closures such as `execute`, `isRunning`, `writeLine`, `now`, plus injected values like `fileManager` and `environment`), or override `RuntimeEnvironment` hooks and call `RuntimeEnvironment.reset()` in `tearDown`.
 - Add or update tests for behavior changes, especially AppleScript escaping/parsing, fzf binding arguments, cache validation, duplicate detection, output formatting, and exit-code mapping.
-- Run `mise run test` before finishing. If you change user-facing flags, output, environment variables, debug log paths, wrapper scripts, or release workflow behavior, update `README.md` to match.
+- Run `mise run test` and `mise run lint` before finishing. If you change user-facing flags, output, environment variables, debug log paths, wrapper scripts, or release workflow behavior, update `README.md` to match.

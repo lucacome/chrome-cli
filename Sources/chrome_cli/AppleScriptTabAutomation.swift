@@ -142,7 +142,7 @@ final class AppleScriptTabAutomation: TabAutomating {
 
     private static func parseTabs(_ descriptor: NSAppleEventDescriptor) throws -> [TabRecord] {
         var records: [TabRecord] = []
-        for index in 0..<descriptor.numberOfItems {
+        for index in 0 ..< descriptor.numberOfItems {
             guard
                 let row = descriptor.atIndex(index + 1),
                 row.numberOfItems >= 5,

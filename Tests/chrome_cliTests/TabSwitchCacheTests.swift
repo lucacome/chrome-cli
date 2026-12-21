@@ -1,5 +1,5 @@
-import XCTest
 @testable import chrome_cli
+import XCTest
 
 final class TabSwitchCacheTests: XCTestCase {
     func testRejectsCacheFromDifferentBrowserPid() throws {

@@ -1,6 +1,6 @@
+@testable import chrome_cli
 import Darwin
 import XCTest
-@testable import chrome_cli
 
 final class ToolLocatorTests: XCTestCase {
     func testFindsExecutableInPATH() throws {

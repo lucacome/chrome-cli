@@ -19,7 +19,8 @@ workflows:
         - 'actions/labeler@v7.0.0'
     '.github/workflows/lint.yml':
         - 'actions/checkout@v7.0.1'
-        - 'reviewdog/action-actionlint@v1.85.3'
+        - 'jdx/arbitre@v3.1.0'
+        - 'jdx/mise-action@v5.6.2'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
@@ -41,11 +42,23 @@ dependencies:
         commit: 'sha1-346ef10bbd55df1c9c70fbaa6b016d26876eefb1'
         owner_id: 9713907
         repo_id: 245265260
+    'github/codeql-action@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2':
+        ref: 'v4.38.2'
+        commit: 'sha1-2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2'
+        owner_id: 9919
+        repo_id: 259445878
     'github/codeql-action@v4.39.7':
         ref: 'v4.39.7'
         commit: 'sha1-536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
         owner_id: 9919
         repo_id: 259445878
+    'jdx/arbitre@v3.1.0':
+        ref: 'v3.1.0'
+        commit: 'sha1-e96132ce6c8d7f0053b56b652f86d8b5ae3e8ef5'
+        owner_id: 216188
+        repo_id: 1404951382
+        uses:
+            - 'github/codeql-action@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2'
     'jdx/mise-action@v5.6.2':
         ref: 'v5.6.2'
         commit: 'sha1-409a78585f16b1cb5a75497118d8054c35839b01'
@@ -56,8 +69,3 @@ dependencies:
         commit: 'sha1-08f1af054ed446630440d177e1015a517500e97c'
         owner_id: 603885
         repo_id: 578721235
-    'reviewdog/action-actionlint@v1.85.3':
-        ref: 'v1.85.3'
-        commit: 'sha1-d45c560fb3782db3d1dfa463ee1922f9ece3efa5'
-        owner_id: 48765237
-        repo_id: 385059686

@@ -1,5 +1,5 @@
-import XCTest
 @testable import chrome_cli
+import XCTest
 
 final class TabSwitchFZFRunnerTests: XCTestCase {
     func testArgumentsIncludeExpectedBindingsAndFieldMappings() {
@@ -25,59 +25,59 @@ final class TabSwitchFZFRunnerTests: XCTestCase {
 
         XCTAssertTrue(binds.contains {
             $0.contains("start:reload(") &&
-            $0.contains("tabs _switch-source --resolved-bundle-id")
+                $0.contains("tabs _switch-source --resolved-bundle-id")
         })
         XCTAssertTrue(binds.contains {
             $0.contains("load:reload-sync(") &&
-            $0.contains("tabs _switch-source-live") &&
-            $0.contains("+transform-header(") &&
-            $0.contains("tabs _switch-header") &&
-            $0.contains("+unbind(load)")
+                $0.contains("tabs _switch-source-live") &&
+                $0.contains("+transform-header(") &&
+                $0.contains("tabs _switch-header") &&
+                $0.contains("+unbind(load)")
         })
         XCTAssertTrue(binds.contains {
             $0.contains("ctrl-r:transform:") &&
-            $0.contains("tabs _switch-source-live") &&
-            $0.contains("tabs _switch-source-duplicates-live") &&
-            $0.contains("+transform-header(")
+                $0.contains("tabs _switch-source-live") &&
+                $0.contains("tabs _switch-source-duplicates-live") &&
+                $0.contains("+transform-header(")
         })
 
         XCTAssertTrue(binds.contains {
             $0.contains("enter:execute-silent(") &&
-            $0.contains("tabs activate") &&
-            $0.contains("--window-id {2}") &&
-            $0.contains("--tab-id {3}")
+                $0.contains("tabs activate") &&
+                $0.contains("--window-id {2}") &&
+                $0.contains("--tab-id {3}")
         })
 
         XCTAssertTrue(binds.contains {
             $0.contains("ctrl-x:execute-silent(") &&
-            $0.contains("+transform:") &&
-            $0.contains("tabs close") &&
-            $0.contains("--window-id {2}") &&
-            $0.contains("--tab-id {3}") &&
-            $0.contains("exclude+transform-header(") &&
-            $0.contains("tabs _switch-source-duplicates-live") &&
-            $0.contains("+transform-header(") &&
-            $0.contains("tabs _switch-header")
+                $0.contains("+transform:") &&
+                $0.contains("tabs close") &&
+                $0.contains("--window-id {2}") &&
+                $0.contains("--tab-id {3}") &&
+                $0.contains("exclude+transform-header(") &&
+                $0.contains("tabs _switch-source-duplicates-live") &&
+                $0.contains("+transform-header(") &&
+                $0.contains("tabs _switch-header")
         })
 
         XCTAssertTrue(binds.contains {
             $0.contains("ctrl-y:execute-silent(") &&
-            $0.contains("printf %s {1}") &&
-            $0.contains("pbcopy")
+                $0.contains("printf %s {1}") &&
+                $0.contains("pbcopy")
         })
 
         XCTAssertTrue(binds.contains {
             $0.contains("ctrl-u:execute-silent(") &&
-            $0.contains("printf %s {5}") &&
-            $0.contains("pbcopy")
+                $0.contains("printf %s {5}") &&
+                $0.contains("pbcopy")
         })
 
         XCTAssertTrue(binds.contains {
             $0.contains("ctrl-d:transform:") &&
-            $0.contains("tabs _switch-source-duplicates --resolved-bundle-id") &&
-            $0.contains("tabs _switch-source --resolved-bundle-id") &&
-            $0.contains("change-prompt(duplicates> )") &&
-            $0.contains("change-prompt(tabs> )")
+                $0.contains("tabs _switch-source-duplicates --resolved-bundle-id") &&
+                $0.contains("tabs _switch-source --resolved-bundle-id") &&
+                $0.contains("change-prompt(duplicates> )") &&
+                $0.contains("change-prompt(tabs> )")
         })
         let toggleBind = binds.first { $0.contains("ctrl-d:transform:") } ?? ""
         XCTAssertFalse(toggleBind.contains("reload(./"))

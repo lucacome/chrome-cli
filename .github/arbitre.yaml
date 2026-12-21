@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jdx/arbiter/main/schema/arbiter-config.json
+profile: default
+online: true
+
+rules:
+  missing-timeout:
+    default-minutes: 10
+
+ignores:
+  - rule: dangerous-triggers
+    file: .github/workflows/labeler.yml

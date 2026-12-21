@@ -94,7 +94,7 @@ enum DebugLog {
         }
 
         let attributes: [FileAttributeKey: Any] = [
-            .posixPermissions: 0o600
+            .posixPermissions: 0o600,
         ]
         return fileManager.createFile(atPath: path, contents: nil, attributes: attributes)
     }

@@ -1,5 +1,5 @@
-import XCTest
 @testable import chrome_cli
+import XCTest
 
 final class JSONOutputTests: XCTestCase {
     func testRendersListTabsResponseAsStructuredJSON() throws {
@@ -12,7 +12,7 @@ final class JSONOutputTests: XCTestCase {
                     tabId: 99,
                     title: "Example",
                     url: "https://example.com"
-                )
+                ),
             ]
         )
 

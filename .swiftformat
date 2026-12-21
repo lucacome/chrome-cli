@@ -1,0 +1,8 @@
+--swiftversion 5.10
+--indent 4
+--ifdef no-indent
+--semicolons never
+--wrap-arguments before-first
+--wrap-collections before-first
+--wrap-parameters before-first
+--disable opaqueGenericParameters,redundantReturn,hoistPatternLet,conditionalAssignment,repeatedGuard,andOperator,redundantSelf,unusedArguments,numberFormatting

@@ -1,6 +1,6 @@
 import ArgumentParser
-import XCTest
 @testable import chrome_cli
+import XCTest
 
 final class CLIRoutingTests: XCTestCase {
     override func tearDown() {
@@ -34,7 +34,7 @@ final class CLIRoutingTests: XCTestCase {
             "--bundle-id", "org.chromium.Chromium",
             "tabs", "activate",
             "--window-id", "500",
-            "--tab-id", "700"
+            "--tab-id", "700",
         ])
         try command.run()
 
@@ -49,7 +49,7 @@ final class CLIRoutingTests: XCTestCase {
         var command = try ChromeCLI.parseAsRoot([
             "tabs", "close",
             "--window-id", "12",
-            "--tab-id", "13"
+            "--tab-id", "13",
         ])
         try command.run()
 
