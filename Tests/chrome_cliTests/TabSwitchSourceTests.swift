@@ -8,7 +8,8 @@ final class TabSwitchSourceTests: XCTestCase {
 
         let cache = TabSwitchCache(
             bundleId: "com.brave.Browser",
-            environment: ["XDG_CACHE_HOME": temp.path]
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 }
         )
 
         let cachedRows = [
@@ -54,7 +55,8 @@ final class TabSwitchSourceTests: XCTestCase {
 
         let cache = TabSwitchCache(
             bundleId: "com.brave.Browser",
-            environment: ["XDG_CACHE_HOME": temp.path]
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 }
         )
 
         let service = SwitchSourceService(
@@ -77,7 +79,8 @@ final class TabSwitchSourceTests: XCTestCase {
 
         let cache = TabSwitchCache(
             bundleId: "com.brave.Browser",
-            environment: ["XDG_CACHE_HOME": temp.path]
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 }
         )
         let service = SwitchSourceService(
             streamedTabs: [
@@ -102,7 +105,8 @@ final class TabSwitchSourceTests: XCTestCase {
 
         let cache = TabSwitchCache(
             bundleId: "com.brave.Browser",
-            environment: ["XDG_CACHE_HOME": temp.path]
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 }
         )
 
         try cache.writeRows([
@@ -129,7 +133,8 @@ final class TabSwitchSourceTests: XCTestCase {
 
         let cache = TabSwitchCache(
             bundleId: "com.brave.Browser",
-            environment: ["XDG_CACHE_HOME": temp.path]
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 }
         )
 
         try cache.writeRows([
@@ -162,7 +167,8 @@ final class TabSwitchSourceTests: XCTestCase {
 
         let cache = TabSwitchCache(
             bundleId: "com.brave.Browser",
-            environment: ["XDG_CACHE_HOME": temp.path]
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 }
         )
 
         try cache.writeRows([
@@ -194,7 +200,8 @@ final class TabSwitchSourceTests: XCTestCase {
 
         let cache = TabSwitchCache(
             bundleId: "com.brave.Browser",
-            environment: ["XDG_CACHE_HOME": temp.path]
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 }
         )
 
         let service = SwitchSourceService(
@@ -223,7 +230,8 @@ final class TabSwitchSourceTests: XCTestCase {
 
         let cache = TabSwitchCache(
             bundleId: "com.brave.Browser",
-            environment: ["XDG_CACHE_HOME": temp.path]
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 }
         )
 
         try cache.writeRows([
@@ -255,7 +263,8 @@ final class TabSwitchSourceTests: XCTestCase {
 
         let cache = TabSwitchCache(
             bundleId: "com.brave.Browser",
-            environment: ["XDG_CACHE_HOME": temp.path]
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 }
         )
 
         try cache.writeRows([
@@ -279,7 +288,8 @@ final class TabSwitchSourceTests: XCTestCase {
 
         let cache = TabSwitchCache(
             bundleId: "com.brave.Browser",
-            environment: ["XDG_CACHE_HOME": invalidCacheRoot.path]
+            environment: ["XDG_CACHE_HOME": invalidCacheRoot.path],
+            browserPidProvider: { 101 }
         )
 
         let service = SwitchSourceService(
