@@ -27,12 +27,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
       - name: Create/Update Draft
-        uses: lucacome/draft-release@3c9a48ffbf0dfe983aea7e3cd8d524965f25e1a8 # v2
+        uses: lucacome/draft-release@v2.2.3
         with:
           minor-label: "enhancement"
           major-label: "change"
@@ -78,7 +78,7 @@ jobs:
           gh release upload ${{ github.ref_name }} dist/*.tar.gz dist/*.sha256.txt --clobber
 
       - name: Update Homebrew formula
-        uses: dawidd6/action-homebrew-bump-formula@1446dca236b0440c6f02723a3f14f13be2c04ab0 # v7
+        uses: dawidd6/action-homebrew-bump-formula@v11
         if: github.ref_type == 'tag'
         with:
           token: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
