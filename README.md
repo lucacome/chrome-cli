@@ -3,7 +3,7 @@
 ## Overview
 
 `chrome-cli` is a native Swift command line tool for controlling Chromium-based browsers on macOS.
-This release is a strict Swift rewrite (SwiftPM only) and uses native Apple Events via ScriptingBridge.
+This release is a strict Swift rewrite (SwiftPM only) and uses native Apple Events via `NSAppleScript`.
 
 ## Requirements
 
@@ -62,7 +62,7 @@ Set `OUTPUT_FORMAT=json` to get JSON output.
 [101:1001] README - https://github.com
 ```
 
-`tabs list` streams rows and flushes stdout as tabs are discovered.
+`tabs list` prints rows in browser order after the batched AppleScript scan completes.
 
 ### `tabs activate` (default text)
 

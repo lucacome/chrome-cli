@@ -1,16 +1,26 @@
+import AppKit
 import Foundation
 
 struct TabSwitchCache {
-    private static let cacheSchemaVersion = "v3"
+    static let maxAgeSeconds: TimeInterval = 24 * 60 * 60
+    private static let cacheSchemaVersion = "v4"
     private let fileManager: FileManager
     private let cacheFileURL: URL
+    private let browserPidProvider: () -> Int32?
+    private let now: () -> Date
 
     init(
         bundleId: String,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        browserPidProvider: (() -> Int32?)? = nil,
+        now: @escaping () -> Date = { Date() }
     ) {
         self.fileManager = fileManager
+        self.browserPidProvider = browserPidProvider ?? {
+            NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first?.processIdentifier
+        }
+        self.now = now
 
         let rootPath: String
         if let xdg = environment["XDG_CACHE_HOME"], !xdg.isEmpty {
@@ -38,17 +48,63 @@ struct TabSwitchCache {
         }
 
         let content = try String(contentsOf: cacheFileURL, encoding: .utf8)
-        return content
-            .split(whereSeparator: \.isNewline)
-            .compactMap { TabSwitchRow.parse(tsvLine: String($0)) }
+        let lines = content.split(whereSeparator: \.isNewline)
+        guard let first = lines.first, let header = Self.parseHeader(String(first)) else {
+            return []
+        }
+
+        guard let currentPid = browserPidProvider() else {
+            return []
+        }
+        let age = now().timeIntervalSince(header.writtenAt)
+        guard header.browserPid == currentPid, age >= 0, age <= Self.maxAgeSeconds else {
+            return []
+        }
+
+        return lines.dropFirst().compactMap { TabSwitchRow.parse(tsvLine: String($0)) }
     }
 
     func writeRows(_ rows: [TabSwitchRow]) throws {
         let directory = cacheFileURL.deletingLastPathComponent()
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        let payload = rows.map(\.tsvLine).joined(separator: "\n") + (rows.isEmpty ? "" : "\n")
+        let pid = browserPidProvider().map(String.init) ?? "-"
+        let header = "# chrome-cli cache \(Self.cacheSchemaVersion)\tpid=\(pid)\twrittenAt=\(now().timeIntervalSince1970)"
+        let payload = ([header] + rows.map(\.tsvLine)).joined(separator: "\n") + "\n"
         try payload.write(to: cacheFileURL, atomically: true, encoding: .utf8)
+    }
+
+    private struct Header {
+        let browserPid: Int32?
+        let writtenAt: Date
+    }
+
+    private static func parseHeader(_ line: String) -> Header? {
+        let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
+        guard
+            fields.count == 3,
+            fields[0] == "# chrome-cli cache \(cacheSchemaVersion)",
+            fields[1].hasPrefix("pid="),
+            fields[2].hasPrefix("writtenAt=")
+        else {
+            return nil
+        }
+
+        let rawPid = fields[1].dropFirst("pid=".count)
+        let browserPid: Int32?
+        if rawPid == "-" {
+            browserPid = nil
+        } else {
+            guard let parsedPid = Int32(rawPid) else {
+                return nil
+            }
+            browserPid = parsedPid
+        }
+
+        guard let epoch = TimeInterval(String(fields[2].dropFirst("writtenAt=".count))) else {
+            return nil
+        }
+        return Header(browserPid: browserPid, writtenAt: Date(timeIntervalSince1970: epoch))
     }
 
     private static func safePathComponent(_ value: String) -> String {

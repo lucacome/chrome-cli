@@ -20,10 +20,6 @@ let package = Package(
             name: "chrome_cli",
             dependencies: [
                 .product(name: "ArgumentParser", package: "swift-argument-parser")
-            ],
-            linkerSettings: [
-                .linkedFramework("ScriptingBridge"),
-                .linkedFramework("ApplicationServices")
             ]
         ),
         .testTarget(
