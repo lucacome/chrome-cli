@@ -275,6 +275,8 @@ final class TabSwitchSourceTests: XCTestCase {
                 TabRecord(windowId: 5, windowName: "W", tabId: 4, title: "Hashbang B", url: "https://legacy.example/#!/settings"),
                 TabRecord(windowId: 5, windowName: "W", tabId: 5, title: "Anchor A", url: "https://docs.example/page#one"),
                 TabRecord(windowId: 5, windowName: "W", tabId: 6, title: "Anchor B", url: "https://docs.example/page#two"),
+                TabRecord(windowId: 5, windowName: "W", tabId: 7, title: "Bang Anchor A", url: "https://docs.example/other#!one"),
+                TabRecord(windowId: 5, windowName: "W", tabId: 8, title: "Bang Anchor B", url: "https://docs.example/other#!two"),
             ]
         )
 
@@ -285,7 +287,10 @@ final class TabSwitchSourceTests: XCTestCase {
 
         try source.emitDuplicateRowsToStdoutLive()
 
-        XCTAssertEqual(emitted.compactMap { TabSwitchRow.parse(tsvLine: $0)?.compositeId }, ["5:5", "5:6"])
+        XCTAssertEqual(
+            emitted.compactMap { TabSwitchRow.parse(tsvLine: $0)?.compositeId },
+            ["5:5", "5:6", "5:7", "5:8"]
+        )
     }
 
     func testCacheWriteReplacesPreviousRows() throws {

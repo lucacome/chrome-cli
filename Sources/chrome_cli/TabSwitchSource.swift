@@ -199,7 +199,7 @@ struct TabSwitchSource {
 
         let fragment = trimmedURL[trimmedURL.index(after: fragmentIndex)...]
         // Keep hash-based SPA routes (#/path, #!/path) as part of the URL identity.
-        if fragment.hasPrefix("/") || fragment.hasPrefix("!") {
+        if fragment.hasPrefix("/") || fragment.hasPrefix("!/") {
             return trimmedURL
         }
 
