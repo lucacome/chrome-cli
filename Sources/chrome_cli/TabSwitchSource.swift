@@ -197,6 +197,12 @@ struct TabSwitchSource {
             return trimmedURL
         }
 
+        let fragment = trimmedURL[trimmedURL.index(after: fragmentIndex)...]
+        // Keep hash-based SPA routes (#/path, #!/path) as part of the URL identity.
+        if fragment.hasPrefix("/") || fragment.hasPrefix("!") {
+            return trimmedURL
+        }
+
         let fragmentlessURL = String(trimmedURL[..<fragmentIndex])
         return fragmentlessURL.isEmpty ? nil : fragmentlessURL
     }

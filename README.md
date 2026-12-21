@@ -83,7 +83,7 @@ Interactive fuzzy picker powered by `fzf`.
 - `Enter`: activate selected tab and keep picker open
 - `Ctrl-X`: close selected tab and reload rows
 - `Ctrl-R`: refresh rows from live tabs (keeps current list until refresh completes)
-- `Ctrl-D`: toggle duplicate-only tabs (URLs matching after removing `#fragment`)
+- `Ctrl-D`: toggle duplicate-only tabs (URLs matching after removing plain `#fragment` anchors; hash routes like `#/...` stay distinct)
 - `Ctrl-Y`: copy `<windowId>:<tabId>` to clipboard
 - `Ctrl-U`: copy selected tab URL to clipboard
 - `Esc`, `Ctrl-C`: quit

@@ -257,6 +257,37 @@ final class TabSwitchSourceTests: XCTestCase {
         XCTAssertEqual(try cache.readRows().map(\ .compositeId), ["4:1", "4:2", "4:3"])
     }
 
+    func testDuplicateSourceKeepsHashRoutedPagesDistinct() throws {
+        let temp = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        let cache = TabSwitchCache(
+            bundleId: "com.brave.Browser",
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 }
+        )
+
+        let service = SwitchSourceService(
+            streamedTabs: [
+                TabRecord(windowId: 5, windowName: "W", tabId: 1, title: "Route A", url: "https://app.example/web/#/configuration"),
+                TabRecord(windowId: 5, windowName: "W", tabId: 2, title: "Route B", url: "https://app.example/web/#/dashboard"),
+                TabRecord(windowId: 5, windowName: "W", tabId: 3, title: "Hashbang A", url: "https://legacy.example/#!/home"),
+                TabRecord(windowId: 5, windowName: "W", tabId: 4, title: "Hashbang B", url: "https://legacy.example/#!/settings"),
+                TabRecord(windowId: 5, windowName: "W", tabId: 5, title: "Anchor A", url: "https://docs.example/page#one"),
+                TabRecord(windowId: 5, windowName: "W", tabId: 6, title: "Anchor B", url: "https://docs.example/page#two"),
+            ]
+        )
+
+        var emitted: [String] = []
+        let source = TabSwitchSource(service: service, cache: cache) { line in
+            emitted.append(line)
+        }
+
+        try source.emitDuplicateRowsToStdoutLive()
+
+        XCTAssertEqual(emitted.compactMap { TabSwitchRow.parse(tsvLine: $0)?.compositeId }, ["5:5", "5:6"])
+    }
+
     func testCacheWriteReplacesPreviousRows() throws {
         let temp = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: temp) }
