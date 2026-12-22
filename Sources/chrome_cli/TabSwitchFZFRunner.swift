@@ -12,12 +12,35 @@ struct TabSwitchFZFRunner {
         let args = arguments(binaryCommand: executableCommand, bundleId: bundleId)
         DebugLog.write("tabs switch runner: fzfPath=\(fzfPath)")
         DebugLog.write("tabs switch runner: fzfArgs=\(args)")
-        DebugLog.write("tabs switch runner: launching via execv")
+        DebugLog.write("tabs switch runner: launching via posix_spawn")
 
+        let waitStatus = try runFZF(arguments: args)
+        let exitCode = Self.exitCode(fromWaitStatus: waitStatus)
+        DebugLog.write("tabs switch runner: fzf exited waitStatus=\(waitStatus) exitCode=\(exitCode)")
+        if exitCode != 0 {
+            Foundation.exit(exitCode)
+        }
+    }
+
+    // Treat fzf's abort (Ctrl-C/Esc, 130) as a normal quit.
+    static func exitCode(fromWaitStatus status: Int32) -> Int32 {
+        let signal = status & 0x7f
+        let code: Int32
+        if signal == 0 {
+            code = (status >> 8) & 0xff
+        } else if signal == 0x7f {
+            code = 1
+        } else {
+            code = 128 + signal
+        }
+        return code == 130 ? 0 : code
+    }
+
+    private func runFZF(arguments: [String]) throws -> Int32 {
         var argv: [UnsafeMutablePointer<CChar>?] = []
-        argv.reserveCapacity(args.count + 2)
+        argv.reserveCapacity(arguments.count + 2)
         argv.append(strdup(fzfPath))
-        for arg in args {
+        for arg in arguments {
             argv.append(strdup(arg))
         }
         argv.append(nil)
@@ -28,11 +51,39 @@ struct TabSwitchFZFRunner {
             }
         }
 
-        execv(fzfPath, argv)
-        let launchError = errno
-        let launchErrorMessage = String(cString: strerror(launchError))
-        DebugLog.write("tabs switch runner: execv failed errno=\(launchError) message=\(launchErrorMessage)")
-        throw CLIError.scriptFailure("Failed to launch fzf: \(launchErrorMessage)")
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        var defaultSignals = sigset_t()
+        sigemptyset(&defaultSignals)
+        sigaddset(&defaultSignals, SIGINT)
+        posix_spawnattr_setsigdefault(&attributes, &defaultSignals)
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSIGDEF))
+
+        let previousSIGINT = signal(SIGINT, SIG_IGN)
+        defer { signal(SIGINT, previousSIGINT) }
+
+        var pid: pid_t = 0
+        let spawnError = posix_spawn(&pid, fzfPath, nil, &attributes, argv, environ)
+        if spawnError != 0 {
+            let message = String(cString: strerror(spawnError))
+            DebugLog.write("tabs switch runner: posix_spawn failed errno=\(spawnError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to launch fzf: \(message)")
+        }
+
+        var status: Int32 = 0
+        var waited: pid_t
+        repeat {
+            waited = waitpid(pid, &status, 0)
+        } while waited == -1 && errno == EINTR
+
+        if waited == -1 {
+            let waitError = errno
+            let message = String(cString: strerror(waitError))
+            DebugLog.write("tabs switch runner: waitpid failed errno=\(waitError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to wait for fzf: \(message)")
+        }
+        return status
     }
 
     func arguments(binaryCommand: String, bundleId: String) -> [String] {

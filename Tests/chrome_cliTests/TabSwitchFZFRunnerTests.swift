@@ -104,6 +104,14 @@ final class TabSwitchFZFRunnerTests: XCTestCase {
         XCTAssertTrue(command.contains("com.brave.Browser"))
     }
 
+    func testExitCodeMappingTreatsFZFAbortAsSuccess() {
+        XCTAssertEqual(TabSwitchFZFRunner.exitCode(fromWaitStatus: 0), 0)
+        XCTAssertEqual(TabSwitchFZFRunner.exitCode(fromWaitStatus: 130 << 8), 0)
+        XCTAssertEqual(TabSwitchFZFRunner.exitCode(fromWaitStatus: 2), 0)
+        XCTAssertEqual(TabSwitchFZFRunner.exitCode(fromWaitStatus: 2 << 8), 2)
+        XCTAssertEqual(TabSwitchFZFRunner.exitCode(fromWaitStatus: 15), 143)
+    }
+
     private func extractBindValues(args: [String]) -> [String] {
         var values: [String] = []
         var index = 0
