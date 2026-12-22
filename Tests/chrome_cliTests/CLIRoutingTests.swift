@@ -3,22 +3,17 @@ import XCTest
 @testable import chrome_cli
 
 final class CLIRoutingTests: XCTestCase {
-    override func tearDown() {
-        RuntimeEnvironment.reset()
-        super.tearDown()
-    }
-
     func testTabsListRoutesToListOperationAndResolvesBrowserOption() throws {
         let service = RecordingTabService()
         var capturedOptions: BrowserOptions?
+        let runtime = makeRuntime(
+            service: service,
+            captureOptions: { options in
+                capturedOptions = options
+            }
+        )
 
-        RuntimeEnvironment.makeTabService = { options in
-            capturedOptions = options
-            return service
-        }
-
-        var command = try ChromeCLI.parseAsRoot(["--browser", "chrome", "tabs", "list"])
-        try command.run()
+        try ChromeCLI.execute(arguments: ["--browser", "chrome", "tabs", "list"], runtime: runtime)
 
         XCTAssertEqual(capturedOptions?.browser, .chrome)
         XCTAssertFalse(service.didListTabs)
@@ -27,31 +22,27 @@ final class CLIRoutingTests: XCTestCase {
 
     func testTabsActivateRoutesToActivateOperation() throws {
         let service = RecordingTabService()
+        let runtime = makeRuntime(service: service)
 
-        RuntimeEnvironment.makeTabService = { _ in service }
-
-        var command = try ChromeCLI.parseAsRoot([
+        try ChromeCLI.execute(arguments: [
             "--bundle-id", "org.chromium.Chromium",
             "tabs", "activate",
             "--window-id", "500",
             "--tab-id", "700"
-        ])
-        try command.run()
+        ], runtime: runtime)
 
         XCTAssertEqual(service.activated, TabIdentifier(windowId: 500, tabId: 700))
     }
 
     func testTabsCloseRoutesToCloseOperation() throws {
         let service = RecordingTabService()
+        let runtime = makeRuntime(service: service)
 
-        RuntimeEnvironment.makeTabService = { _ in service }
-
-        var command = try ChromeCLI.parseAsRoot([
+        try ChromeCLI.execute(arguments: [
             "tabs", "close",
             "--window-id", "12",
             "--tab-id", "13"
-        ])
-        try command.run()
+        ], runtime: runtime)
 
         XCTAssertEqual(service.closed, TabIdentifier(windowId: 12, tabId: 13))
     }
@@ -61,50 +52,61 @@ final class CLIRoutingTests: XCTestCase {
     }
 
     func testMissingRootSubcommandReturnsHelpRequest() throws {
-        var command = try ChromeCLI.parseAsRoot([])
-        XCTAssertThrowsError(try command.run()) { error in
+        let runtime = makeRuntime(service: RecordingTabService())
+        XCTAssertThrowsError(try ChromeCLI.execute(arguments: [], runtime: runtime)) { error in
             XCTAssertTrue(error is CleanExit)
         }
     }
 
     func testMissingTabsSubcommandReturnsHelpRequest() throws {
-        var command = try ChromeCLI.parseAsRoot(["tabs"])
-        XCTAssertThrowsError(try command.run()) { error in
+        let runtime = makeRuntime(service: RecordingTabService())
+        XCTAssertThrowsError(try ChromeCLI.execute(arguments: ["tabs"], runtime: runtime)) { error in
             XCTAssertTrue(error is CleanExit)
         }
     }
 
     func testVersionCommandRoutesAtRoot() throws {
-        var command = try ChromeCLI.parseAsRoot(["version"])
-        try command.run()
+        let runtime = makeRuntime(service: RecordingTabService())
+        try ChromeCLI.execute(arguments: ["version"], runtime: runtime)
     }
 
     func testTabsSwitchRoutesToSwitchRunner() throws {
         let service = RecordingTabService()
         var capturedOptions: BrowserOptions?
         var switchInvoked = false
+        let runtime = makeRuntime(
+            service: service,
+            captureOptions: { capturedOptions = $0 },
+            runTabsSwitch: { incomingService in
+                switchInvoked = true
+                XCTAssertEqual(incomingService.browserMetadata.bundleId, "com.brave.Browser")
+            },
+            isInteractiveTerminal: { true }
+        )
 
-        RuntimeEnvironment.makeTabService = { options in
-            capturedOptions = options
-            return service
-        }
-        RuntimeEnvironment.isInteractiveTerminal = { true }
-
-        RuntimeEnvironment.runTabsSwitch = { incomingService in
-            switchInvoked = true
-            XCTAssertEqual(incomingService.browserMetadata.bundleId, "com.brave.Browser")
-        }
-
-        var command = try ChromeCLI.parseAsRoot(["--browser", "brave", "tabs", "switch"])
-        try command.run()
+        try ChromeCLI.execute(arguments: ["--browser", "brave", "tabs", "switch"], runtime: runtime)
 
         XCTAssertEqual(capturedOptions?.browser, .brave)
         XCTAssertTrue(switchInvoked)
     }
 
+    func testTabsSwitchRejectsNonInteractiveTerminal() throws {
+        let runtime = makeRuntime(
+            service: RecordingTabService(),
+            isInteractiveTerminal: { false }
+        )
+
+        XCTAssertThrowsError(try ChromeCLI.execute(arguments: ["tabs", "switch"], runtime: runtime)) { error in
+            XCTAssertEqual(
+                error as? CLIError,
+                .scriptFailure("tabs switch requires an interactive terminal.")
+            )
+        }
+    }
+
     func testHelpCommandReturnsCleanExitHelpRequest() throws {
-        var command = try ChromeCLI.parseAsRoot(["help"])
-        XCTAssertThrowsError(try command.run()) { error in
+        let runtime = makeRuntime(service: RecordingTabService())
+        XCTAssertThrowsError(try ChromeCLI.execute(arguments: ["help"], runtime: runtime)) { error in
             XCTAssertTrue(error is CleanExit)
         }
     }
@@ -115,6 +117,24 @@ final class CLIRoutingTests: XCTestCase {
 
     func testNestedCommandHelpFlagParsesSuccessfully() {
         XCTAssertNoThrow(try ChromeCLI.parseAsRoot(["tabs", "list", "--help"]))
+    }
+
+    private func makeRuntime(
+        service: TabServicing,
+        captureOptions: @escaping (BrowserOptions) -> Void = { _ in },
+        runTabsSwitch: @escaping (TabServicing) throws -> Void = { _ in },
+        isInteractiveTerminal: @escaping () -> Bool = { true },
+        outputFormat: OutputFormat = .text
+    ) -> CommandRuntime {
+        CommandRuntime(
+            makeTabService: { options in
+                captureOptions(options)
+                return service
+            },
+            runTabsSwitch: runTabsSwitch,
+            isInteractiveTerminal: isInteractiveTerminal,
+            outputFormat: outputFormat
+        )
     }
 }
 

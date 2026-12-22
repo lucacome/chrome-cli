@@ -19,3 +19,7 @@ _Avoid_: repeated tab, same-page tab
 **Tab switch cache**:
 The previously written tab list the picker reads before or alongside a live browser scan.
 _Avoid_: history file, saved tabs
+
+**Command runtime**:
+The external capabilities supplied to a command as one composition, rather than read from ambient process state.
+_Avoid_: global environment, hooks
