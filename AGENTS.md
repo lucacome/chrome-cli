@@ -6,15 +6,17 @@
 
 ## Commands
 
-Always use the `Makefile` targets so the untracked generated version file exists:
+Use the mise tasks so build-time version stamping runs consistently:
 
-- `make test` — run the XCTest suite
-- `make build` — debug build
-- `make release` — release build (`.build/release/chrome-cli`)
-- `make run ARGS='...'` — run the debug binary
-- `make clean` — remove build artifacts and `Sources/chrome_cli/Generated/BuildVersion.generated.swift`
+- `mise run test` — run the XCTest suite
+- `mise run build` — debug build
+- `mise run release` — universal release build (arm64 and x86_64)
+- `mise run run -- <args>` — run the debug binary
+- `mise run clean` — remove build artifacts and `Sources/chrome_cli/Generated/BuildVersion.generated.swift`
+- `mise run install` / `mise run uninstall` — install or remove the release binary
+- `mise run bin-path` — print the release binary path
 
-`Sources/chrome_cli/Generated/` is generated and gitignored. Never commit or hand-edit it. `Models.swift` requires `BuildVersion.value`, so plain `swift test` fails on a clean checkout unless the file has been generated.
+Plain `swift build` and `swift test` also work on a clean checkout via the committed `dev` fallback in `Sources/chrome_cli/BuildVersion.swift`. `Sources/chrome_cli/Generated/BuildVersion.generated.swift` is generated and gitignored; mise tasks overwrite it with the stamped version and pass `-DSTAMPED_BUILD_VERSION`. Never commit or hand-edit it.
 
 ## Layout
 
@@ -37,4 +39,4 @@ All source files live in the single `chrome_cli` target under `Sources/chrome_cl
 - Use XCTest with `@testable import chrome_cli`.
 - Never drive a real browser in tests. Inject `TabAutomating` fakes, initializer dependencies (closures such as `execute`, `isRunning`, `writeLine`, `now`, plus injected values like `fileManager` and `environment`), or override `RuntimeEnvironment` hooks and call `RuntimeEnvironment.reset()` in `tearDown`.
 - Add or update tests for behavior changes, especially AppleScript escaping/parsing, fzf binding arguments, cache validation, duplicate detection, output formatting, and exit-code mapping.
-- Run `make test` before finishing. If you change user-facing flags, output, environment variables, debug log paths, wrapper scripts, or release workflow behavior, update `README.md` to match.
+- Run `mise run test` before finishing. If you change user-facing flags, output, environment variables, debug log paths, wrapper scripts, or release workflow behavior, update `README.md` to match.

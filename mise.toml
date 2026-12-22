@@ -1,3 +1,71 @@
 [tools]
 arbitre = "latest"
 gh-actions-lock = "latest"
+
+[tasks.version-file]
+hide = true
+run = '''
+mkdir -p Sources/chrome_cli/Generated
+version="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"
+escaped_version="$(printf '%s' "$version" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+tmp_file="$(mktemp)"
+printf '#if STAMPED_BUILD_VERSION\nenum BuildVersion { static let value = "%s" }\n#endif\n' "$escaped_version" > "$tmp_file"
+if [ ! -f Sources/chrome_cli/Generated/BuildVersion.generated.swift ] || ! cmp -s "$tmp_file" Sources/chrome_cli/Generated/BuildVersion.generated.swift; then
+  mv "$tmp_file" Sources/chrome_cli/Generated/BuildVersion.generated.swift
+else
+  rm -f "$tmp_file"
+fi
+'''
+
+[tasks.build]
+description = "Build debug binary"
+depends = ["version-file"]
+run = "swift build -Xswiftc -DSTAMPED_BUILD_VERSION"
+
+[tasks.release]
+description = "Build universal release binary (arm64 + x86_64)"
+depends = ["version-file"]
+run = "swift build -c release --arch arm64 --arch x86_64 -Xswiftc -DSTAMPED_BUILD_VERSION"
+
+[tasks.test]
+description = "Run test suite"
+depends = ["version-file"]
+run = "swift test -Xswiftc -DSTAMPED_BUILD_VERSION"
+
+[tasks.run]
+description = "Run CLI in debug mode"
+depends = ["version-file"]
+raw_args = true
+run = "swift run -Xswiftc -DSTAMPED_BUILD_VERSION chrome-cli"
+
+[tasks.clean]
+description = "Remove SwiftPM build artifacts"
+run = [
+  "rm -f Sources/chrome_cli/Generated/BuildVersion.generated.swift",
+  "swift package clean",
+]
+
+[tasks.install]
+description = "Install release binary to $BINDIR (default /usr/local/bin)"
+depends = ["release"]
+run = '''
+prefix="${PREFIX:-/usr/local}"
+bindir="${BINDIR:-$prefix/bin}"
+install -d "$bindir"
+install -m 755 "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/chrome-cli" "$bindir/chrome-cli"
+'''
+
+[tasks.uninstall]
+description = "Remove installed binary from $BINDIR (default /usr/local/bin)"
+run = '''
+prefix="${PREFIX:-/usr/local}"
+bindir="${BINDIR:-$prefix/bin}"
+rm -f "$bindir/chrome-cli"
+'''
+
+[tasks.bin-path]
+description = "Print release binary path"
+run = '''
+bin_path="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)" || exit 1
+printf '%s/chrome-cli\n' "$bin_path"
+'''
