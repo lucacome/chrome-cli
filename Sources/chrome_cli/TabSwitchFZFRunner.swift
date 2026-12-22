@@ -36,16 +36,16 @@ struct TabSwitchFZFRunner {
     }
 
     func arguments(binaryCommand: String, bundleId: String) -> [String] {
-        let sourceCommand = "\(shellEscape(binaryCommand)) tabs _switch-source --resolved-bundle-id \(shellEscape(bundleId))"
-        let liveSourceCommand = "\(shellEscape(binaryCommand)) tabs _switch-source-live --resolved-bundle-id \(shellEscape(bundleId))"
-        let duplicateSourceCommand = "\(shellEscape(binaryCommand)) tabs _switch-source-duplicates --resolved-bundle-id \(shellEscape(bundleId))"
-        let duplicateLiveSourceCommand = "\(shellEscape(binaryCommand)) tabs _switch-source-duplicates-live --resolved-bundle-id \(shellEscape(bundleId))"
+        let sourceCommand = self.sourceCommand(binaryCommand: binaryCommand, bundleId: bundleId)
+        let liveSourceCommand = self.sourceCommand(binaryCommand: binaryCommand, bundleId: bundleId, live: true)
+        let duplicateSourceCommand = self.sourceCommand(binaryCommand: binaryCommand, bundleId: bundleId, mode: .duplicates)
+        let duplicateLiveSourceCommand = self.sourceCommand(binaryCommand: binaryCommand, bundleId: bundleId, mode: .duplicates, live: true)
         let allHeaderCommand = switchHeaderCommand(binaryCommand: binaryCommand, bundleId: bundleId, mode: .all)
         let duplicateHeaderCommand = switchHeaderCommand(binaryCommand: binaryCommand, bundleId: bundleId, mode: .duplicates)
         let modeHeaderCommand = modeHeaderCommand(allHeaderCommand: allHeaderCommand, duplicateHeaderCommand: duplicateHeaderCommand)
         let header = headerText(bundleId: bundleId)
-        let prompt = "tabs> "
-        let duplicatePrompt = "duplicates> "
+        let prompt = TabSwitchMode.all.prompt
+        let duplicatePrompt = TabSwitchMode.duplicates.prompt
 
         let activateCommand =
             "\(shellEscape(binaryCommand)) --bundle-id \(shellEscape(bundleId)) tabs activate --window-id {2} --tab-id {3} >/dev/null 2>&1"
@@ -58,7 +58,6 @@ struct TabSwitchFZFRunner {
         let liveRefreshAction = "reload-sync(\(liveSourceCommand))+transform-header(\(allHeaderCommand))"
         let duplicateLiveRefreshAction = "reload-sync(\(duplicateLiveSourceCommand))+transform-header(\(duplicateHeaderCommand))"
         let toggleDuplicateAction = transformCommand(
-            duplicatePrompt: duplicatePrompt,
             duplicateModeAction: [
                 "change-prompt(\(prompt))",
                 "reload-sync(\(sourceCommand))",
@@ -71,12 +70,10 @@ struct TabSwitchFZFRunner {
             ].joined(separator: "+")
         )
         let refreshAction = transformCommand(
-            duplicatePrompt: duplicatePrompt,
             duplicateModeAction: duplicateLiveRefreshAction,
             allModeAction: liveRefreshAction
         )
         let afterCloseAction = transformCommand(
-            duplicatePrompt: duplicatePrompt,
             duplicateModeAction: duplicateLiveRefreshAction,
             allModeAction: "exclude+transform-header(\(allHeaderCommand))"
         )
@@ -102,38 +99,45 @@ struct TabSwitchFZFRunner {
         ]
     }
 
-    func sourceCommand(binaryCommand: String, bundleId: String) -> String {
-        "\(shellEscape(binaryCommand)) tabs _switch-source --resolved-bundle-id \(shellEscape(bundleId))"
+    func sourceCommand(
+        binaryCommand: String,
+        bundleId: String,
+        mode: TabSwitchMode = .all,
+        live: Bool = false
+    ) -> String {
+        let subcommand: String
+        switch (mode, live) {
+        case (.all, false):
+            subcommand = "_switch-source"
+        case (.all, true):
+            subcommand = "_switch-source-live"
+        case (.duplicates, false):
+            subcommand = "_switch-source-duplicates"
+        case (.duplicates, true):
+            subcommand = "_switch-source-duplicates-live"
+        }
+        return "\(shellEscape(binaryCommand)) tabs \(subcommand) --resolved-bundle-id \(shellEscape(bundleId))"
     }
 
     private func headerText(bundleId: String) -> String {
-        TabSwitchHeader.text(bundleId: bundleId)
+        TabSwitchScenario.header(mode: .all, cache: TabSwitchCache(bundleId: bundleId))
     }
 
-    private func switchHeaderCommand(binaryCommand: String, bundleId: String, mode: TabSwitchHeader.Mode) -> String {
+    private func switchHeaderCommand(binaryCommand: String, bundleId: String, mode: TabSwitchMode) -> String {
         "\(shellEscape(binaryCommand)) tabs _switch-header --resolved-bundle-id \(shellEscape(bundleId)) --mode \(mode.rawValue)"
     }
 
     private func modeHeaderCommand(allHeaderCommand: String, duplicateHeaderCommand: String) -> String {
-        "[ \"$FZF_PROMPT\" = \"duplicates> \" ] && \(duplicateHeaderCommand) || \(allHeaderCommand)"
+        "[ \"$FZF_PROMPT\" = \"\(TabSwitchMode.duplicates.prompt)\" ] && \(duplicateHeaderCommand) || \(allHeaderCommand)"
     }
 
     private func transformCommand(
-        duplicatePrompt: String,
         duplicateModeAction: String,
         allModeAction: String
     ) -> String {
         let duplicateBranch = "printf %s \(shellEscape(duplicateModeAction))"
         let allBranch = "printf %s \(shellEscape(allModeAction))"
-        return "[ \"$FZF_PROMPT\" = \(shellEscape(duplicatePrompt)) ] && \(duplicateBranch) || \(allBranch)"
-    }
-
-    private func cacheLastRefreshedLabel(bundleId: String) -> String {
-        TabSwitchCacheAge.cacheAgeLabel(bundleId: bundleId)
-    }
-
-    static func relativeAgeLabel(seconds: Int) -> String {
-        TabSwitchCacheAge.relativeAgeLabel(seconds: seconds)
+        return "[ \"$FZF_PROMPT\" = \"\(TabSwitchMode.duplicates.prompt)\" ] && \(duplicateBranch) || \(allBranch)"
     }
 
     private func resolvedBinaryCommand(_ binaryCommand: String) -> String {

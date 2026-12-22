@@ -1,7 +1,7 @@
 import XCTest
 @testable import chrome_cli
 
-final class TabSwitchSourceTests: XCTestCase {
+final class TabSwitchScenarioTests: XCTestCase {
     func testEmitsCachedRowsOnlyWhenCacheExists() throws {
         let temp = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: temp) }
@@ -38,11 +38,11 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         var emitted: [String] = []
-        let source = TabSwitchSource(service: service, cache: cache) { line in
+        let scenario = TabSwitchScenario(service: service, cache: cache) { line in
             emitted.append(line)
         }
 
-        try source.emitRowsToStdout()
+        try scenario.emitRows(mode: .all, live: false)
 
         XCTAssertEqual(emitted.count, 2)
         XCTAssertEqual(TabSwitchRow.parse(tsvLine: emitted[0])?.compositeId, "1:10")
@@ -66,8 +66,8 @@ final class TabSwitchSourceTests: XCTestCase {
             ]
         )
 
-        let source = TabSwitchSource(service: service, cache: cache) { _ in }
-        try source.emitRowsToStdoutLive()
+        let scenario = TabSwitchScenario(service: service, cache: cache) { _ in }
+        try scenario.emitRows(mode: .all, live: true)
 
         let persisted = try cache.readRows()
         XCTAssertEqual(persisted.map(\ .compositeId), ["9:1", "9:2"])
@@ -89,10 +89,10 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         var emitted: [String] = []
-        let source = TabSwitchSource(service: service, cache: cache) { line in
+        let scenario = TabSwitchScenario(service: service, cache: cache) { line in
             emitted.append(line)
         }
-        try source.emitRowsToStdout()
+        try scenario.emitRows(mode: .all, live: false)
 
         XCTAssertTrue(emitted.isEmpty)
         XCTAssertEqual(service.streamCalls, 0)
@@ -120,8 +120,8 @@ final class TabSwitchSourceTests: XCTestCase {
             ]
         )
 
-        let source = TabSwitchSource(service: service, cache: cache) { _ in }
-        try source.refreshCache()
+        let scenario = TabSwitchScenario(service: service, cache: cache) { _ in }
+        try scenario.refreshCache()
 
         let persisted = try cache.readRows()
         XCTAssertEqual(persisted.map(\ .compositeId), ["7:3", "7:4"])
@@ -148,11 +148,11 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         var emitted: [String] = []
-        let source = TabSwitchSource(service: service, cache: cache) { line in
+        let scenario = TabSwitchScenario(service: service, cache: cache) { line in
             emitted.append(line)
         }
 
-        try source.emitRowsToStdoutLive()
+        try scenario.emitRows(mode: .all, live: true)
 
         XCTAssertEqual(emitted.count, 1)
         XCTAssertEqual(TabSwitchRow.parse(tsvLine: emitted[0])?.compositeId, "2:2")
@@ -185,11 +185,11 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         var emitted: [String] = []
-        let source = TabSwitchSource(service: service, cache: cache) { line in
+        let scenario = TabSwitchScenario(service: service, cache: cache) { line in
             emitted.append(line)
         }
 
-        try source.emitDuplicateRowsToStdout()
+        try scenario.emitRows(mode: .duplicates, live: false)
 
         XCTAssertEqual(emitted.compactMap { TabSwitchRow.parse(tsvLine: $0)?.compositeId }, ["1:1", "1:2"])
     }
@@ -215,11 +215,11 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         var emitted: [String] = []
-        let source = TabSwitchSource(service: service, cache: cache) { line in
+        let scenario = TabSwitchScenario(service: service, cache: cache) { line in
             emitted.append(line)
         }
 
-        try source.emitDuplicateRowsToStdout()
+        try scenario.emitRows(mode: .duplicates, live: false)
 
         XCTAssertEqual(emitted.compactMap { TabSwitchRow.parse(tsvLine: $0)?.compositeId }, ["3:1", "3:2"])
     }
@@ -247,11 +247,11 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         var emitted: [String] = []
-        let source = TabSwitchSource(service: service, cache: cache) { line in
+        let scenario = TabSwitchScenario(service: service, cache: cache) { line in
             emitted.append(line)
         }
 
-        try source.emitDuplicateRowsToStdoutLive()
+        try scenario.emitRows(mode: .duplicates, live: true)
 
         XCTAssertEqual(emitted.compactMap { TabSwitchRow.parse(tsvLine: $0)?.compositeId }, ["4:1", "4:2"])
         XCTAssertEqual(try cache.readRows().map(\ .compositeId), ["4:1", "4:2", "4:3"])
@@ -281,11 +281,11 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         var emitted: [String] = []
-        let source = TabSwitchSource(service: service, cache: cache) { line in
+        let scenario = TabSwitchScenario(service: service, cache: cache) { line in
             emitted.append(line)
         }
 
-        try source.emitDuplicateRowsToStdoutLive()
+        try scenario.emitRows(mode: .duplicates, live: true)
 
         XCTAssertEqual(
             emitted.compactMap { TabSwitchRow.parse(tsvLine: $0)?.compositeId },
@@ -315,6 +315,37 @@ final class TabSwitchSourceTests: XCTestCase {
         XCTAssertEqual(finalRows.map(\ .compositeId), ["2:2"])
     }
 
+    func testInterruptedDuplicateScanDoesNotWritePartialCache() throws {
+        var tempDirs: [URL] = []
+        defer {
+            for dir in tempDirs {
+                try? FileManager.default.removeItem(at: dir)
+            }
+        }
+
+        for live in [false, true] {
+            let temp = try makeTempDirectory()
+            tempDirs.append(temp)
+            let cache = TabSwitchCache(
+                bundleId: "com.brave.Browser",
+                environment: ["XDG_CACHE_HOME": temp.path],
+                browserPidProvider: { 101 }
+            )
+            let service = SwitchSourceService(
+                streamedTabs: [
+                    TabRecord(windowId: 1, windowName: "W", tabId: 1, title: "A", url: "https://example.com/a"),
+                    TabRecord(windowId: 1, windowName: "W", tabId: 2, title: "B", url: "https://example.com/a"),
+                ],
+                failureAfterTabs: 1
+            )
+            let scenario = TabSwitchScenario(service: service, cache: cache) { _ in }
+
+            XCTAssertThrowsError(try scenario.emitRows(mode: .duplicates, live: live))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: cache.fileURL.path))
+            XCTAssertTrue(try cache.readRows().isEmpty)
+        }
+    }
+
     func testEmitRowsContinuesWhenFinalCacheWriteFails() throws {
         let temp = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: temp) }
@@ -335,13 +366,51 @@ final class TabSwitchSourceTests: XCTestCase {
         )
 
         var emitted: [String] = []
-        let source = TabSwitchSource(service: service, cache: cache) { line in
+        let scenario = TabSwitchScenario(service: service, cache: cache) { line in
             emitted.append(line)
         }
 
-        XCTAssertNoThrow(try source.emitRowsToStdoutLive())
+        XCTAssertNoThrow(try scenario.emitRows(mode: .all, live: true))
         XCTAssertEqual(emitted.count, 1)
         XCTAssertEqual(TabSwitchRow.parse(tsvLine: emitted[0])?.compositeId, "4:9")
+    }
+
+    func testHeaderShowsModeAndCacheAge() throws {
+        let temp = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        let writtenAt = Date(timeIntervalSince1970: 1_000)
+        let cache = TabSwitchCache(
+            bundleId: "com.brave.Browser",
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 },
+            now: { writtenAt }
+        )
+
+        XCTAssertEqual(
+            TabSwitchScenario.header(mode: .all, cache: cache),
+            "\(TabSwitchScenario.controls) | mode: all | cache: never"
+        )
+
+        try cache.writeRows([
+            TabSwitchRow(compositeId: "1:1", windowId: 1, tabId: 1, display: "Tab", url: "https://example.com")
+        ])
+
+        let reader = TabSwitchCache(
+            bundleId: "com.brave.Browser",
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 },
+            now: { writtenAt.addingTimeInterval(42) }
+        )
+        XCTAssertEqual(
+            TabSwitchScenario.header(mode: .duplicates, cache: reader),
+            "\(TabSwitchScenario.controls) | mode: duplicates | cache: 42s ago"
+        )
+    }
+
+    func testModePrompts() {
+        XCTAssertEqual(TabSwitchMode.all.prompt, "tabs> ")
+        XCTAssertEqual(TabSwitchMode.duplicates.prompt, "duplicates> ")
     }
 
     private func makeTempDirectory() throws -> URL {
@@ -355,10 +424,12 @@ final class TabSwitchSourceTests: XCTestCase {
 
 private final class SwitchSourceService: TabServicing {
     let streamedTabs: [TabRecord]
+    private let failureAfterTabs: Int?
     private(set) var streamCalls = 0
 
-    init(streamedTabs: [TabRecord]) {
+    init(streamedTabs: [TabRecord], failureAfterTabs: Int? = nil) {
         self.streamedTabs = streamedTabs
+        self.failureAfterTabs = failureAfterTabs
     }
 
     var browserMetadata: BrowserMetadata {
@@ -371,7 +442,10 @@ private final class SwitchSourceService: TabServicing {
 
     func streamTabs(_ emit: (TabRecord) throws -> Void) throws {
         streamCalls += 1
-        for tab in streamedTabs {
+        for (index, tab) in streamedTabs.enumerated() {
+            if let failureAfterTabs, index >= failureAfterTabs {
+                throw CLIError.scriptFailure("Simulated scan failure.")
+            }
             try emit(tab)
         }
     }
