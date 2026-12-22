@@ -3,26 +3,32 @@
 ## Overview
 
 `chrome-cli` is a native Swift command line tool for controlling Chromium-based browsers on macOS.
-This release is a strict Swift rewrite (SwiftPM only) and uses native Apple Events via `NSAppleScript`.
+It is a SwiftPM-only package that talks to browsers through batched AppleScript run with `NSAppleScript`
+(no ScriptingBridge dependency). Automation requires granting the terminal or CLI permission to control the
+browser in System Settings → Privacy & Security → Automation.
 
 ## Requirements
 
 - macOS 13.0+
 - Swift 5.10+
+- mise (for build/test tasks)
 
 ## Build
 
-Use `make` targets so build-time version stamping runs consistently.
+Use `mise run` tasks so build-time version stamping runs consistently. A plain `swift build` also works and reports `dev` as its version.
 
 ```bash
-make release
+mise run test
+mise run release
 ```
 
-Binary path:
+Release builds are universal (arm64 and x86_64). Binary path:
 
 ```bash
-.build/release/chrome-cli
+mise run bin-path
 ```
+
+Other tasks include `mise run build`, `mise run test`, `mise run run -- <args>`, `mise run clean`, `mise run install`, and `mise run uninstall`.
 
 ## Browser Resolution
 
@@ -40,7 +46,7 @@ chrome-cli --browser chrome tabs list
 chrome-cli --bundle-id org.chromium.Chromium tabs list
 ```
 
-## Command Surface (v1)
+## Command Surface
 
 ```bash
 chrome-cli help
@@ -78,17 +84,20 @@ Closed [101:1001]
 
 ### `tabs switch`
 
-Interactive fuzzy picker powered by `fzf`.
+Interactive fuzzy picker powered by `fzf`; requires an interactive terminal.
 
 - `Enter`: activate selected tab and keep picker open
-- `Ctrl-X`: close selected tab and reload rows
+- `Ctrl-X`: close selected tab and remove it from the current list (reloads live rows in duplicate mode)
 - `Ctrl-R`: refresh rows from live tabs (keeps current list until refresh completes)
 - `Ctrl-D`: toggle duplicate-only tabs (URLs matching after removing plain `#fragment` anchors; hash routes like `#/...` stay distinct)
 - `Ctrl-Y`: copy `<windowId>:<tabId>` to clipboard
 - `Ctrl-U`: copy selected tab URL to clipboard
 - `Esc`, `Ctrl-C`: quit
 
-`tabs switch` prints no success payload and is intended for TTY usage.
+Rows are cached per browser under `$XDG_CACHE_HOME/chrome-cli` (when `XDG_CACHE_HOME` is set),
+otherwise `~/.cache/chrome-cli`, or `NSTemporaryDirectory()/chrome-cli` if neither variable is set,
+and refreshed from live tabs on startup. `tabs switch` prints no success payload and exits with
+an error on non-TTY stdin/stdout.
 
 ### `version`
 
@@ -96,9 +105,10 @@ Interactive fuzzy picker powered by `fzf`.
 v2.0.0-3-gabc1234
 ```
 
-Version stamping is Make-driven and happens at build time via a generated source file
+Version stamping is mise-driven and happens at build time via a generated source file
 (`Sources/chrome_cli/Generated/BuildVersion.generated.swift`), which is intentionally untracked.
-`make build`/`make release` inject version metadata from `git describe --tags --always --dirty`.
+`mise run build`/`mise run release` inject version metadata from `git describe --tags --always --dirty`.
+Plain `swift build` uses the committed `dev` fallback in `Sources/chrome_cli/BuildVersion.swift`.
 If no git metadata is available, the fallback version is `dev`.
 
 ## Error Contract
@@ -125,28 +135,34 @@ Parser/usage errors (unknown command, missing required args, invalid flags) show
 
 ## Interactive Dependencies
 
-`tabs switch` requires:
+`tabs switch` requires an interactive terminal plus:
 
 - `fzf`
 - `pbcopy`
 
 ## Debug Logging
 
-Set `CHROME_CLI_DEBUG=1` to enable debug logs.
+Set `CHROME_CLI_DEBUG=1` (also accepts `true`, `yes`, `on`) to enable debug logs.
 
-- default log file: `/tmp/chrome-cli.debug.log`
-- override path: `CHROME_CLI_DEBUG_LOG=/path/to/log.txt`
+Default log path:
+
+- `$XDG_STATE_HOME/chrome-cli/chrome-cli.debug.log` when `XDG_STATE_HOME` is set
+- otherwise `~/Library/Logs/chrome-cli/chrome-cli.debug.log`
+- if neither can be resolved, `NSTemporaryDirectory()/chrome-cli.debug.log`
+
+Override the path with `CHROME_CLI_DEBUG_LOG=/path/to/log.txt` (tilde is expanded).
 
 Example:
 
 ```bash
-CHROME_CLI_DEBUG=1 ./.build/debug/chrome-cli tabs switch
-tail -f /tmp/chrome-cli.debug.log
+log_file="${TMPDIR:-/tmp}/chrome-cli.debug.log"
+CHROME_CLI_DEBUG=1 CHROME_CLI_DEBUG_LOG="$log_file" ./.build/debug/chrome-cli tabs switch
+tail -f "$log_file"
 ```
 
 ## Wrapper Scripts
 
-Wrapper scripts in [scripts](scripts) continue to work and now use flags instead of environment variables:
+Wrapper scripts in [scripts](scripts) invoke the binary with `--bundle-id` (expecting `chrome-cli` on `PATH`):
 
 - `brave-cli`
 - `chrome-canary-cli`
@@ -161,27 +177,26 @@ Each wrapper calls:
 chrome-cli --bundle-id <target-bundle-id> "$@"
 ```
 
-## Homebrew Tap Release Pipeline
+## Release Pipeline
 
-This repository includes a GitHub Actions workflow that:
+`.github/workflows/ci.yml` runs on pushes to `main`, pull requests, and version tags:
 
-1. runs `swift test`
-2. builds a release binary
-3. creates a GitHub Release for a tag (`vX.Y.Z`)
-4. opens a Homebrew cask bump PR in your tap repo
+1. runs `mise run test`
+2. builds the debug binary on branch/PR runs; builds a universal release binary on tags
+3. on tags, packages the release artifact, publishes the release, and uploads the tarball and checksum
+4. on tags, opens a Homebrew formula bump PR for `chrome-cli` in `lucacome/homebrew-tap`
 
-Workflow file:
-
-- `.github/workflows/ci.yml`
+The workflow uses `lucacome/draft-release` to create/update the draft release and publishes it on tags.
+Release assets include `chrome-cli-<tag>-macos.tar.gz` and `chrome-cli-<tag>-macos.sha256.txt`.
 
 ### Required GitHub Configuration
 
-Set these in your repository settings:
+Set this repository secret:
 
-1. Repository variable `HOMEBREW_TAP_REPO`:
-`<owner>/<homebrew-tap-repo>` (for example: `lucacome/homebrew-tap`)
-2. Repository secret `HOMEBREW_TAP_GITHUB_TOKEN`:
-a personal access token with `public_repo` + `workflow` scopes
+- `HOMEBREW_TAP_GITHUB_TOKEN`: a personal access token with `public_repo` + `workflow` scopes
+(or equivalent write access to `lucacome/homebrew-tap`)
+
+The tap repo (`lucacome/homebrew-tap`) and formula name (`chrome-cli`) are configured in the workflow.
 
 ### Triggering a Release
 
@@ -192,7 +207,7 @@ git tag v2.0.1
 git push origin v2.0.1
 ```
 
-The workflow will publish release artifacts and open a cask bump PR in your tap repo.
+The workflow will publish release artifacts and open a formula bump PR in the tap repo.
 
 Release tarballs include:
 
