@@ -66,5 +66,6 @@ rm -f "$bindir/chrome-cli"
 [tasks.bin-path]
 description = "Print release binary path"
 run = '''
-printf '%s/chrome-cli\n' "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+bin_path="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)" || exit 1
+printf '%s/chrome-cli\n' "$bin_path"
 '''

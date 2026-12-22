@@ -1,7 +1,11 @@
 import Foundation
 
 enum BuildInfo {
+#if STAMPED_BUILD_VERSION
     static let version = BuildVersion.value
+#else
+    static let version = FallbackBuildVersion.value
+#endif
 }
 
 struct BrowserMetadata: Codable, Equatable {
