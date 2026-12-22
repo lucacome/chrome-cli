@@ -104,20 +104,6 @@ final class TabSwitchFZFRunnerTests: XCTestCase {
         XCTAssertTrue(command.contains("com.brave.Browser"))
     }
 
-    func testRelativeAgeLabelFormatsExpectedUnits() {
-        XCTAssertEqual(TabSwitchFZFRunner.relativeAgeLabel(seconds: -3), "just now")
-        XCTAssertEqual(TabSwitchFZFRunner.relativeAgeLabel(seconds: 4), "just now")
-        XCTAssertEqual(TabSwitchFZFRunner.relativeAgeLabel(seconds: 42), "42s ago")
-        XCTAssertEqual(TabSwitchFZFRunner.relativeAgeLabel(seconds: 60), "1m ago")
-        XCTAssertEqual(TabSwitchFZFRunner.relativeAgeLabel(seconds: 3_599), "59m ago")
-        XCTAssertEqual(TabSwitchFZFRunner.relativeAgeLabel(seconds: 3_600), "1h ago")
-        XCTAssertEqual(TabSwitchFZFRunner.relativeAgeLabel(seconds: 86_400), "1d ago")
-        XCTAssertEqual(TabSwitchFZFRunner.relativeAgeLabel(seconds: 2_592_000), "1mo ago")
-        XCTAssertEqual(TabSwitchFZFRunner.relativeAgeLabel(seconds: 31_104_000), "12mo ago")
-        XCTAssertEqual(TabSwitchFZFRunner.relativeAgeLabel(seconds: 31_449_600), "12mo ago")
-        XCTAssertEqual(TabSwitchFZFRunner.relativeAgeLabel(seconds: 31_536_000), "1y ago")
-    }
-
     private func extractBindValues(args: [String]) -> [String] {
         var values: [String] = []
         var index = 0

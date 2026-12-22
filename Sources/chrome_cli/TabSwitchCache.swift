@@ -42,6 +42,62 @@ struct TabSwitchCache {
         cacheFileURL
     }
 
+    func ageLabel() -> String {
+        guard fileManager.fileExists(atPath: cacheFileURL.path) else {
+            return "never"
+        }
+
+        guard let elapsedSeconds = ageSeconds() else {
+            return "unknown"
+        }
+        return Self.relativeAgeLabel(seconds: elapsedSeconds)
+    }
+
+    private func ageSeconds() -> Int? {
+        guard
+            let content = try? String(contentsOf: cacheFileURL, encoding: .utf8),
+            let firstLine = content.split(whereSeparator: \.isNewline).first,
+            let header = Self.parseHeader(String(firstLine))
+        else {
+            return nil
+        }
+
+        return Int(now().timeIntervalSince(header.writtenAt))
+    }
+
+    static func relativeAgeLabel(seconds: Int) -> String {
+        if seconds <= 4 {
+            return "just now"
+        }
+
+        if seconds < 60 {
+            return "\(seconds)s ago"
+        }
+
+        let minutes = seconds / 60
+        if minutes < 60 {
+            return "\(minutes)m ago"
+        }
+
+        let hours = minutes / 60
+        if hours < 24 {
+            return "\(hours)h ago"
+        }
+
+        let days = hours / 24
+        if days < 30 {
+            return "\(days)d ago"
+        }
+
+        let months = days / 30
+        if days < 365 {
+            return "\(months)mo ago"
+        }
+
+        let years = days / 365
+        return "\(years)y ago"
+    }
+
     func readRows() throws -> [TabSwitchRow] {
         guard fileManager.fileExists(atPath: cacheFileURL.path) else {
             return []

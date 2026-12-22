@@ -234,10 +234,7 @@ struct TabsSwitchSourceCommand: ParsableCommand {
 
     func run() throws {
         DebugLog.write("tabs switch source command: begin resolvedBundleId=\(resolvedBundleId)")
-        let service = try RuntimeEnvironment.makeTabService(BrowserOptions(browser: .auto, bundleId: resolvedBundleId))
-        let cache = TabSwitchCache(bundleId: service.browserMetadata.bundleId)
-        let source = TabSwitchSource(service: service, cache: cache)
-        try source.emitRowsToStdout()
+        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId).emitRows(mode: .all, live: false)
         DebugLog.write("tabs switch source command: completed")
     }
 }
@@ -257,10 +254,7 @@ struct TabsSwitchRefreshCommand: ParsableCommand {
 
     func run() throws {
         DebugLog.write("tabs switch refresh command: begin resolvedBundleId=\(resolvedBundleId)")
-        let service = try RuntimeEnvironment.makeTabService(BrowserOptions(browser: .auto, bundleId: resolvedBundleId))
-        let cache = TabSwitchCache(bundleId: service.browserMetadata.bundleId)
-        let source = TabSwitchSource(service: service, cache: cache)
-        try source.refreshCache()
+        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId).refreshCache()
         DebugLog.write("tabs switch refresh command: completed")
     }
 }
@@ -280,10 +274,7 @@ struct TabsSwitchSourceLiveCommand: ParsableCommand {
 
     func run() throws {
         DebugLog.write("tabs switch source live command: begin resolvedBundleId=\(resolvedBundleId)")
-        let service = try RuntimeEnvironment.makeTabService(BrowserOptions(browser: .auto, bundleId: resolvedBundleId))
-        let cache = TabSwitchCache(bundleId: service.browserMetadata.bundleId)
-        let source = TabSwitchSource(service: service, cache: cache)
-        try source.emitRowsToStdoutLive()
+        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId).emitRows(mode: .all, live: true)
         DebugLog.write("tabs switch source live command: completed")
     }
 }
@@ -303,10 +294,7 @@ struct TabsSwitchDuplicateSourceCommand: ParsableCommand {
 
     func run() throws {
         DebugLog.write("tabs switch duplicate source command: begin resolvedBundleId=\(resolvedBundleId)")
-        let service = try RuntimeEnvironment.makeTabService(BrowserOptions(browser: .auto, bundleId: resolvedBundleId))
-        let cache = TabSwitchCache(bundleId: service.browserMetadata.bundleId)
-        let source = TabSwitchSource(service: service, cache: cache)
-        try source.emitDuplicateRowsToStdout()
+        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId).emitRows(mode: .duplicates, live: false)
         DebugLog.write("tabs switch duplicate source command: completed")
     }
 }
@@ -326,10 +314,7 @@ struct TabsSwitchDuplicateSourceLiveCommand: ParsableCommand {
 
     func run() throws {
         DebugLog.write("tabs switch duplicate source live command: begin resolvedBundleId=\(resolvedBundleId)")
-        let service = try RuntimeEnvironment.makeTabService(BrowserOptions(browser: .auto, bundleId: resolvedBundleId))
-        let cache = TabSwitchCache(bundleId: service.browserMetadata.bundleId)
-        let source = TabSwitchSource(service: service, cache: cache)
-        try source.emitDuplicateRowsToStdoutLive()
+        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId).emitRows(mode: .duplicates, live: true)
         DebugLog.write("tabs switch duplicate source live command: completed")
     }
 }
@@ -354,11 +339,16 @@ struct TabsSwitchHeaderCommand: ParsableCommand {
     var mode: String = "all"
 
     func run() throws {
-        let text = TabSwitchHeader.text(bundleId: resolvedBundleId, mode: TabSwitchHeader.Mode(rawValue: mode) ?? .all)
-        FileHandle.standardOutput.write(Data(text.utf8))
-        FileHandle.standardOutput.write(Data("\n".utf8))
-        fflush(stdout)
+        let cache = TabSwitchCache(bundleId: resolvedBundleId)
+        let text = TabSwitchScenario.header(mode: TabSwitchMode(rawValue: mode) ?? .all, cache: cache)
+        TabSwitchScenario.writeLine(text)
     }
+}
+
+private func makeTabSwitchScenario(resolvedBundleId: String) throws -> TabSwitchScenario {
+    let service = try RuntimeEnvironment.makeTabService(BrowserOptions(browser: .auto, bundleId: resolvedBundleId))
+    let cache = TabSwitchCache(bundleId: service.browserMetadata.bundleId)
+    return TabSwitchScenario(service: service, cache: cache)
 }
 
 struct VersionCommand: ParsableCommand {
