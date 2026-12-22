@@ -2,7 +2,7 @@
 
 ## Project
 
-`chrome-cli` is a SwiftPM-only macOS command line tool (macOS 13+, Swift 5.10 tools) that controls Chromium-based browsers via batched AppleScript run through `NSAppleScript`. `swift-argument-parser` is the only external dependency; avoid adding others.
+`chrome-cli` is a SwiftPM-only macOS command line tool (macOS 13+, Swift 6+ tools) that controls Chromium-based browsers via batched AppleScript run through `NSAppleScript`. `swift-argument-parser` is the only external dependency; avoid adding others.
 
 ## Commands
 
