@@ -13,7 +13,7 @@ The duplicate-filtering state of the `tabs switch` picker: showing all tabs or o
 _Avoid_: duplicate toggle, prompt state
 
 **Duplicate tab**:
-A tab whose address matches another open tab's address, ignoring ordinary page anchors while keeping hash-routed pages distinct.
+An entry in the current or cached tab list whose address matches another entry's address, ignoring hash fragments except `#/...` and `#!/...` route fragments.
 _Avoid_: repeated tab, same-page tab
 
 **Tab switch cache**:

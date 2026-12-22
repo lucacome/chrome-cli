@@ -37,11 +37,13 @@ struct TabSwitchScenario {
         DebugLog.write("tabs switch scenario: start mode=\(mode.rawValue) live=\(live) bundleId=\(service.browserMetadata.bundleId)")
 
         if live {
-            let rows = try fetchFreshRows(
-                emit: mode == .all ? { row in self.writeLine(row.tsvLine) } : nil
-            )
-            if mode == .duplicates {
-                emit(duplicateRows(from: rows))
+            switch mode {
+            case .all:
+                _ = try fetchFreshRows(incrementalCacheWrites: true) { row in
+                    self.writeLine(row.tsvLine)
+                }
+            case .duplicates:
+                try fetchAndEmitFreshDuplicates()
             }
             return
         }
@@ -50,8 +52,7 @@ struct TabSwitchScenario {
         DebugLog.write("tabs switch scenario: cachedRows=\(cachedRows.count)")
         if mode == .duplicates {
             if cachedRows.isEmpty {
-                let rows = try fetchFreshRows()
-                emit(duplicateRows(from: rows))
+                try fetchAndEmitFreshDuplicates()
             } else {
                 emit(duplicateRows(from: cachedRows))
             }
@@ -62,7 +63,7 @@ struct TabSwitchScenario {
 
     func refreshCache() throws {
         DebugLog.write("tabs switch refresh: start bundleId=\(service.browserMetadata.bundleId)")
-        let rows = try fetchFreshRows(persistIncrementally: false)
+        let rows = try fetchFreshRows()
         try cache.writeRows(rows)
         DebugLog.write("tabs switch refresh: done freshRowsForCache=\(rows.count) cachePath=\(cache.fileURL.path)")
     }
@@ -77,8 +78,14 @@ struct TabSwitchScenario {
         fflush(stdout)
     }
 
+    private func fetchAndEmitFreshDuplicates() throws {
+        let rows = try fetchFreshRows()
+        writeCacheBestEffort(rows, phase: "final")
+        emit(duplicateRows(from: rows))
+    }
+
     private func fetchFreshRows(
-        persistIncrementally: Bool = true,
+        incrementalCacheWrites: Bool = false,
         emit: ((TabSwitchRow) -> Void)? = nil
     ) throws -> [TabSwitchRow] {
         var freshRows: [TabSwitchRow] = []
@@ -93,13 +100,13 @@ struct TabSwitchScenario {
             }
 
             freshRows.append(row)
-            if persistIncrementally, freshRows.count == 1 || freshRows.count % Self.incrementalCacheWriteInterval == 0 {
+            if incrementalCacheWrites, freshRows.count == 1 || freshRows.count % Self.incrementalCacheWriteInterval == 0 {
                 writeCacheBestEffort(freshRows, phase: "incremental")
             }
             emit?(row)
         }
 
-        if persistIncrementally {
+        if incrementalCacheWrites {
             writeCacheBestEffort(freshRows, phase: "final")
         }
         DebugLog.write(

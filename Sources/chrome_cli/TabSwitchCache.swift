@@ -54,15 +54,33 @@ struct TabSwitchCache {
     }
 
     private func ageSeconds() -> Int? {
-        guard
-            let content = try? String(contentsOf: cacheFileURL, encoding: .utf8),
-            let firstLine = content.split(whereSeparator: \.isNewline).first,
-            let header = Self.parseHeader(String(firstLine))
-        else {
+        guard let header = readHeader() else {
             return nil
         }
 
-        return Int(now().timeIntervalSince(header.writtenAt))
+        let elapsed = now().timeIntervalSince(header.writtenAt)
+        guard elapsed.isFinite, elapsed >= Double(Int.min), elapsed < Double(Int.max) else {
+            return nil
+        }
+        return Int(elapsed)
+    }
+
+    private func readHeader() -> Header? {
+        guard let handle = try? FileHandle(forReadingFrom: cacheFileURL) else {
+            return nil
+        }
+        defer { try? handle.close() }
+
+        guard let data = try? handle.read(upToCount: 512), !data.isEmpty else {
+            return nil
+        }
+
+        let lineEnd = data.firstIndex { $0 == 0x0A || $0 == 0x0D }
+        let headerData = lineEnd.map { Data(data[..<$0]) } ?? data
+        guard let line = String(data: headerData, encoding: .utf8) else {
+            return nil
+        }
+        return Self.parseHeader(line)
     }
 
     static func relativeAgeLabel(seconds: Int) -> String {
@@ -157,7 +175,10 @@ struct TabSwitchCache {
             browserPid = parsedPid
         }
 
-        guard let epoch = TimeInterval(String(fields[2].dropFirst("writtenAt=".count))) else {
+        guard
+            let epoch = TimeInterval(String(fields[2].dropFirst("writtenAt=".count))),
+            epoch.isFinite
+        else {
             return nil
         }
         return Header(browserPid: browserPid, writtenAt: Date(timeIntervalSince1970: epoch))

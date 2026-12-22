@@ -315,6 +315,37 @@ final class TabSwitchScenarioTests: XCTestCase {
         XCTAssertEqual(finalRows.map(\ .compositeId), ["2:2"])
     }
 
+    func testInterruptedDuplicateScanDoesNotWritePartialCache() throws {
+        var tempDirs: [URL] = []
+        defer {
+            for dir in tempDirs {
+                try? FileManager.default.removeItem(at: dir)
+            }
+        }
+
+        for live in [false, true] {
+            let temp = try makeTempDirectory()
+            tempDirs.append(temp)
+            let cache = TabSwitchCache(
+                bundleId: "com.brave.Browser",
+                environment: ["XDG_CACHE_HOME": temp.path],
+                browserPidProvider: { 101 }
+            )
+            let service = SwitchSourceService(
+                streamedTabs: [
+                    TabRecord(windowId: 1, windowName: "W", tabId: 1, title: "A", url: "https://example.com/a"),
+                    TabRecord(windowId: 1, windowName: "W", tabId: 2, title: "B", url: "https://example.com/a"),
+                ],
+                failureAfterTabs: 1
+            )
+            let scenario = TabSwitchScenario(service: service, cache: cache) { _ in }
+
+            XCTAssertThrowsError(try scenario.emitRows(mode: .duplicates, live: live))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: cache.fileURL.path))
+            XCTAssertTrue(try cache.readRows().isEmpty)
+        }
+    }
+
     func testEmitRowsContinuesWhenFinalCacheWriteFails() throws {
         let temp = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: temp) }
@@ -393,10 +424,12 @@ final class TabSwitchScenarioTests: XCTestCase {
 
 private final class SwitchSourceService: TabServicing {
     let streamedTabs: [TabRecord]
+    private let failureAfterTabs: Int?
     private(set) var streamCalls = 0
 
-    init(streamedTabs: [TabRecord]) {
+    init(streamedTabs: [TabRecord], failureAfterTabs: Int? = nil) {
         self.streamedTabs = streamedTabs
+        self.failureAfterTabs = failureAfterTabs
     }
 
     var browserMetadata: BrowserMetadata {
@@ -409,7 +442,10 @@ private final class SwitchSourceService: TabServicing {
 
     func streamTabs(_ emit: (TabRecord) throws -> Void) throws {
         streamCalls += 1
-        for tab in streamedTabs {
+        for (index, tab) in streamedTabs.enumerated() {
+            if let failureAfterTabs, index >= failureAfterTabs {
+                throw CLIError.scriptFailure("Simulated scan failure.")
+            }
             try emit(tab)
         }
     }

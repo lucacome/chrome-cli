@@ -137,8 +137,44 @@ final class TabSwitchCacheTests: XCTestCase {
         )
         XCTAssertEqual(reader.ageLabel(), "42s ago")
 
-        try "not a cache header\n".write(to: reader.fileURL, atomically: true, encoding: .utf8)
-        XCTAssertEqual(reader.ageLabel(), "unknown")
+        let malformedHeaders = [
+            "not a cache header\n",
+            "# chrome-cli cache v4\tpid=101\twrittenAt=inf\n",
+            "# chrome-cli cache v4\tpid=101\twrittenAt=nan\n",
+            "# chrome-cli cache v4\tpid=101\twrittenAt=1e300\n",
+            "# chrome-cli cache v4\tpid=101\twrittenAt=-1e300\n",
+        ]
+        for header in malformedHeaders {
+            try header.write(to: reader.fileURL, atomically: true, encoding: .utf8)
+            XCTAssertEqual(reader.ageLabel(), "unknown", header)
+        }
+    }
+
+    func testAgeLabelReadsOnlyHeaderLine() throws {
+        let temp = try makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        let writtenAt = Date(timeIntervalSince1970: 1_000)
+        let writer = TabSwitchCache(
+            bundleId: "com.brave.Browser",
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 },
+            now: { writtenAt }
+        )
+        try writer.writeRows([])
+
+        let handle = try FileHandle(forWritingTo: writer.fileURL)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data([0xFF, 0xFE]))
+
+        let reader = TabSwitchCache(
+            bundleId: "com.brave.Browser",
+            environment: ["XDG_CACHE_HOME": temp.path],
+            browserPidProvider: { 101 },
+            now: { writtenAt.addingTimeInterval(42) }
+        )
+        XCTAssertEqual(reader.ageLabel(), "42s ago")
     }
 
     func testRelativeAgeLabelFormatsExpectedUnits() {
