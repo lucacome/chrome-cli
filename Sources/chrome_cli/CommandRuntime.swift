@@ -4,7 +4,6 @@ import Foundation
 
 struct CommandRuntime {
     let makeTabService: (BrowserOptions) throws -> TabServicing
-    let makeResolvedTabService: (String) -> TabServicing
     let runTabsSwitch: (TabServicing) throws -> Void
     let isInteractiveTerminal: () -> Bool
     let outputFormat: OutputFormat
@@ -22,9 +21,11 @@ struct CommandRuntime {
             makeTabService: { options in
                 let resolver = BrowserResolver(locator: applicationLocator)
                 let browser = try resolver.resolve(options: options)
-                return Self.makeResolvedTabService(browser.bundleId)
+                return TabService(
+                    browser: browser,
+                    automation: AppleScriptTabAutomation(bundleId: browser.bundleId)
+                )
             },
-            makeResolvedTabService: Self.makeResolvedTabService,
             runTabsSwitch: { service in
                 DebugLog.write("tabs switch: resolving tools bundleId=\(service.browserMetadata.bundleId)")
                 let fzfPath = try toolLocator.require(tool: "fzf", hint: "Install it to use tabs switch.")
@@ -38,13 +39,6 @@ struct CommandRuntime {
             },
             isInteractiveTerminal: isInteractiveTerminal,
             outputFormat: OutputFormat.from(environment: environment)
-        )
-    }
-
-    private static func makeResolvedTabService(_ bundleId: String) -> TabServicing {
-        TabService(
-            browser: BrowserTarget(bundleId: bundleId),
-            automation: AppleScriptTabAutomation(bundleId: bundleId)
         )
     }
 }

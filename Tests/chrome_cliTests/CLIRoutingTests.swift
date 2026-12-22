@@ -131,7 +131,6 @@ final class CLIRoutingTests: XCTestCase {
                 captureOptions(options)
                 return service
             },
-            makeResolvedTabService: { _ in service },
             runTabsSwitch: runTabsSwitch,
             isInteractiveTerminal: isInteractiveTerminal,
             outputFormat: outputFormat

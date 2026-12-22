@@ -19,24 +19,34 @@ final class CommandRuntimeTests: XCTestCase {
     func testLiveResolvesBrowserOptions() throws {
         let runtime = CommandRuntime.live(
             environment: [:],
-            applicationLocator: FakeRuntimeLocator(installed: ["org.chromium.Chromium"]),
+            applicationLocator: FakeRuntimeLocator(installed: ["com.google.Chrome", "org.chromium.Chromium"]),
             binaryCommand: "chrome-cli"
         )
 
-        let service = try runtime.makeTabService(BrowserOptions(browser: .auto, bundleId: nil))
-        XCTAssertEqual(service.browserMetadata.bundleId, "org.chromium.Chromium")
+        let autoService = try runtime.makeTabService(BrowserOptions(browser: .auto, bundleId: nil))
+        XCTAssertEqual(autoService.browserMetadata.bundleId, "com.google.Chrome")
+
+        let overrideService = try runtime.makeTabService(
+            BrowserOptions(browser: .auto, bundleId: "org.chromium.Chromium")
+        )
+        XCTAssertEqual(overrideService.browserMetadata.bundleId, "org.chromium.Chromium")
     }
 
-    func testLiveResolvedBundleServiceDoesNotRecheckInstallation() throws {
+    func testLiveRejectsUninstalledBundleId() {
         let runtime = CommandRuntime.live(
             environment: [:],
             applicationLocator: FakeRuntimeLocator(installed: []),
             binaryCommand: "chrome-cli"
         )
 
-        XCTAssertThrowsError(try runtime.makeTabService(BrowserOptions(browser: .auto, bundleId: nil)))
-        let service = runtime.makeResolvedTabService("com.example.Resolved")
-        XCTAssertEqual(service.browserMetadata.bundleId, "com.example.Resolved")
+        XCTAssertThrowsError(
+            try runtime.makeTabService(BrowserOptions(browser: .auto, bundleId: "com.example.DoesNotExist"))
+        ) { error in
+            guard case .browserUnavailable = error as? CLIError else {
+                XCTFail("Expected browserUnavailable")
+                return
+            }
+        }
     }
 
     func testLiveUsesInjectedInteractiveTerminalCheck() {

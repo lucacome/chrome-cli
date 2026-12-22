@@ -315,8 +315,8 @@ struct TabsSwitchHeaderCommand: ParsableCommand {
     }
 }
 
-private func makeTabSwitchScenario(resolvedBundleId: String, runtime: CommandRuntime) -> TabSwitchScenario {
-    let service = runtime.makeResolvedTabService(resolvedBundleId)
+private func makeTabSwitchScenario(resolvedBundleId: String, runtime: CommandRuntime) throws -> TabSwitchScenario {
+    let service = try runtime.makeTabService(BrowserOptions(browser: .auto, bundleId: resolvedBundleId))
     let cache = TabSwitchCache(bundleId: service.browserMetadata.bundleId)
     return TabSwitchScenario(service: service, cache: cache)
 }
