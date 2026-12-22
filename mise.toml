@@ -1,6 +1,7 @@
 [tools]
 arbitre = "latest"
 gh-actions-lock = "latest"
+swift = "6.4.4"
 
 [tasks.version-file]
 hide = true

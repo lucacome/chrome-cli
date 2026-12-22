@@ -42,7 +42,8 @@ enum DebugLog {
 
     private static let lock = NSLock()
     private static let configuration = Configuration(environment: ProcessInfo.processInfo.environment)
-    private static let fileManager = FileManager.default
+    // FileManager.default is documented as safe to use from multiple threads.
+    nonisolated(unsafe) private static let fileManager = FileManager.default
 
     static var isEnabled: Bool {
         configuration.enabled

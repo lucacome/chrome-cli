@@ -10,7 +10,7 @@ browser in System Settings → Privacy & Security → Automation.
 ## Requirements
 
 - macOS 13.0+
-- Swift 5.10+
+- Swift 6+
 - mise (for build/test tasks)
 
 ## Build
