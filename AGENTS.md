@@ -22,7 +22,8 @@ Plain `swift build` and `swift test` also work on a clean checkout via the commi
 
 All source files live in the single `chrome_cli` target under `Sources/chrome_cli/`; tests are in `Tests/chrome_cliTests/`.
 
-- `ChromeCLI.swift` — ArgumentParser commands and `RuntimeEnvironment` injection seams used by tests. Also defines hidden `tabs _switch-*` helper subcommands; do not rename `_switch-source`, `_switch-source-live`, `_switch-source-duplicates`, `_switch-source-duplicates-live`, or `_switch-header` (or their flags) without updating `TabSwitchFZFRunner`. (`_switch-refresh` is a hidden helper not currently invoked by fzf.)
+- `ChromeCLI.swift` — ArgumentParser commands and `ChromeCLI.execute` runtime dispatch. Also defines hidden `tabs _switch-*` helper subcommands; do not rename `_switch-source`, `_switch-source-live`, `_switch-source-duplicates`, `_switch-source-duplicates-live`, or `_switch-header` (or their flags) without updating `TabSwitchFZFRunner`. (`_switch-refresh` is a hidden helper not currently invoked by fzf.)
+- `CommandRuntime.swift` — production composition root (`CommandRuntime.live`) and injected command boundary (`RuntimeCommand`) for browser/tool/terminal/output dependencies.
 - `BrowserResolver.swift` — browser selection: `--bundle-id` > `--browser brave|chrome` > `auto` (Chrome, then Brave). Resolved bundle IDs must be installed.
 - `TabService.swift` — `TabServicing`/`TabAutomating` protocols and tab-not-found mapping. Keep browser automation behind `TabAutomating` so tests use fakes.
 - `AppleScriptTabAutomation.swift` — batched AppleScript list/activate/close scripts, descriptor parsing, and error mapping. Escape all interpolated values with the existing AppleScript literal helper; never interpolate raw user data.
@@ -37,6 +38,6 @@ All source files live in the single `chrome_cli` target under `Sources/chrome_cl
 ## Testing
 
 - Use XCTest with `@testable import chrome_cli`.
-- Never drive a real browser in tests. Inject `TabAutomating` fakes, initializer dependencies (closures such as `execute`, `isRunning`, `writeLine`, `now`, plus injected values like `fileManager` and `environment`), or override `RuntimeEnvironment` hooks and call `RuntimeEnvironment.reset()` in `tearDown`.
+- Never drive a real browser in tests. Inject `TabAutomating` fakes, initializer dependencies (closures such as `execute`, `isRunning`, `writeLine`, `now`, plus injected values like `fileManager` and `environment`), or pass a `CommandRuntime` with fake dependencies to `ChromeCLI.execute`.
 - Add or update tests for behavior changes, especially AppleScript escaping/parsing, fzf binding arguments, cache validation, duplicate detection, output formatting, and exit-code mapping.
 - Run `mise run test` before finishing. If you change user-facing flags, output, environment variables, debug log paths, wrapper scripts, or release workflow behavior, update `README.md` to match.

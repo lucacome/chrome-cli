@@ -2,51 +2,6 @@ import ArgumentParser
 import Darwin
 import Foundation
 
-enum RuntimeEnvironment {
-    nonisolated(unsafe) static var makeTabService: (BrowserOptions) throws -> TabServicing = defaultTabServiceFactory
-    nonisolated(unsafe) static var runTabsSwitch: (_ service: TabServicing) throws -> Void = defaultTabsSwitchRunner
-    nonisolated(unsafe) static var isInteractiveTerminal: () -> Bool = defaultIsInteractiveTerminal
-    nonisolated(unsafe) static var outputFormat: () -> OutputFormat = defaultOutputFormat
-
-    static func reset() {
-        makeTabService = defaultTabServiceFactory
-        runTabsSwitch = defaultTabsSwitchRunner
-        isInteractiveTerminal = defaultIsInteractiveTerminal
-        outputFormat = defaultOutputFormat
-    }
-
-    private static func defaultTabServiceFactory(options: BrowserOptions) throws -> TabServicing {
-        let resolver = BrowserResolver(locator: WorkspaceApplicationLocator())
-        let browser = try resolver.resolve(options: options)
-        return TabService(
-            browser: browser,
-            automation: AppleScriptTabAutomation(bundleId: browser.bundleId)
-        )
-    }
-
-    private static func defaultTabsSwitchRunner(service: TabServicing) throws {
-        DebugLog.write("tabs switch: resolving tools bundleId=\(service.browserMetadata.bundleId)")
-        let locator = ToolLocator()
-        let fzfPath = try locator.require(tool: "fzf", hint: "Install it to use tabs switch.")
-        let pbcopyPath = try locator.require(tool: "pbcopy", hint: "Install it to copy selected values from tabs switch.")
-        DebugLog.write("tabs switch: using fzfPath=\(fzfPath) pbcopyPath=\(pbcopyPath)")
-
-        let runner = TabSwitchFZFRunner(fzfPath: fzfPath, pbcopyPath: pbcopyPath)
-        let binaryCommand = CommandLine.arguments.first ?? "chrome-cli"
-        DebugLog.write("tabs switch: commandLineBinary=\(binaryCommand)")
-        try runner.run(binaryCommand: binaryCommand, bundleId: service.browserMetadata.bundleId)
-        DebugLog.write("tabs switch: runner completed")
-    }
-
-    private static func defaultIsInteractiveTerminal() -> Bool {
-        isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1
-    }
-
-    private static func defaultOutputFormat() -> OutputFormat {
-        OutputFormat.from(environment: ProcessInfo.processInfo.environment)
-    }
-}
-
 @main
 struct ChromeCLI: ParsableCommand {
     static let configuration = CommandConfiguration(
@@ -65,14 +20,8 @@ struct ChromeCLI: ParsableCommand {
     @Option(name: .long, help: "Override browser bundle id (takes precedence over --browser).")
     var bundleId: String?
 
-    nonisolated(unsafe) private static var invocationOptions: BrowserOptions = .default
-
-    static var currentBrowserOptions: BrowserOptions {
-        invocationOptions
-    }
-
-    mutating func validate() throws {
-        Self.invocationOptions = BrowserOptions(browser: browser, bundleId: bundleId)
+    var browserOptions: BrowserOptions {
+        BrowserOptions(browser: browser, bundleId: bundleId)
     }
 
     func run() throws {
@@ -81,8 +30,7 @@ struct ChromeCLI: ParsableCommand {
 
     static func main() {
         do {
-            var command = try parseAsRoot()
-            try command.run()
+            try execute(runtime: CommandRuntime.live())
         } catch let cleanExit as CleanExit {
             ChromeCLI.exit(withError: cleanExit)
         } catch {
@@ -93,6 +41,20 @@ struct ChromeCLI: ParsableCommand {
             let cliError = CLIError.from(error)
             JSONOutput.printError(cliError)
             Foundation.exit(cliError.exitCode)
+        }
+    }
+
+    static func execute(arguments: [String]? = nil, runtime: CommandRuntime) throws {
+        let command = try parseAsRoot(arguments)
+        try execute(command, runtime: runtime)
+    }
+
+    private static func execute(_ command: ParsableCommand, runtime: CommandRuntime) throws {
+        if let runtimeCommand = command as? any RuntimeCommand {
+            try runtimeCommand.run(runtime: runtime)
+        } else {
+            var command = command
+            try command.run()
         }
     }
 
@@ -129,16 +91,18 @@ struct TabsCommand: ParsableCommand {
     }
 }
 
-struct TabsListCommand: ParsableCommand {
+struct TabsListCommand: ParsableCommand, RuntimeCommand {
     static let configuration = CommandConfiguration(
         commandName: "list",
         abstract: "List tabs across all windows."
     )
 
-    func run() throws {
-        let service = try RuntimeEnvironment.makeTabService(ChromeCLI.currentBrowserOptions)
+    @ParentCommand var root: ChromeCLI
 
-        switch RuntimeEnvironment.outputFormat() {
+    func run(runtime: CommandRuntime) throws {
+        let service = try runtime.makeTabService(root.browserOptions)
+
+        switch runtime.outputFormat {
         case .json:
             try JSONOutput.printListTabsStreaming(browser: service.browserMetadata) { emit in
                 try service.streamTabs(emit)
@@ -151,11 +115,13 @@ struct TabsListCommand: ParsableCommand {
     }
 }
 
-struct TabsActivateCommand: ParsableCommand {
+struct TabsActivateCommand: ParsableCommand, RuntimeCommand {
     static let configuration = CommandConfiguration(
         commandName: "activate",
         abstract: "Activate and focus a tab by composite id."
     )
+
+    @ParentCommand var root: ChromeCLI
 
     @Option(name: .long, help: "Window identifier.")
     var windowId: Int
@@ -163,11 +129,11 @@ struct TabsActivateCommand: ParsableCommand {
     @Option(name: .long, help: "Tab identifier.")
     var tabId: Int
 
-    func run() throws {
-        let service = try RuntimeEnvironment.makeTabService(ChromeCLI.currentBrowserOptions)
+    func run(runtime: CommandRuntime) throws {
+        let service = try runtime.makeTabService(root.browserOptions)
         let response = try service.activateTab(windowId: windowId, tabId: tabId)
 
-        switch RuntimeEnvironment.outputFormat() {
+        switch runtime.outputFormat {
         case .json:
             try JSONOutput.printSuccess(response)
         case .text:
@@ -176,11 +142,13 @@ struct TabsActivateCommand: ParsableCommand {
     }
 }
 
-struct TabsCloseCommand: ParsableCommand {
+struct TabsCloseCommand: ParsableCommand, RuntimeCommand {
     static let configuration = CommandConfiguration(
         commandName: "close",
         abstract: "Close a tab by composite id."
     )
+
+    @ParentCommand var root: ChromeCLI
 
     @Option(name: .long, help: "Window identifier.")
     var windowId: Int
@@ -188,11 +156,11 @@ struct TabsCloseCommand: ParsableCommand {
     @Option(name: .long, help: "Tab identifier.")
     var tabId: Int
 
-    func run() throws {
-        let service = try RuntimeEnvironment.makeTabService(ChromeCLI.currentBrowserOptions)
+    func run(runtime: CommandRuntime) throws {
+        let service = try runtime.makeTabService(root.browserOptions)
         let response = try service.closeTab(windowId: windowId, tabId: tabId)
 
-        switch RuntimeEnvironment.outputFormat() {
+        switch runtime.outputFormat {
         case .json:
             try JSONOutput.printSuccess(response)
         case .text:
@@ -201,25 +169,27 @@ struct TabsCloseCommand: ParsableCommand {
     }
 }
 
-struct TabsSwitchCommand: ParsableCommand {
+struct TabsSwitchCommand: ParsableCommand, RuntimeCommand {
     static let configuration = CommandConfiguration(
         commandName: "switch",
         abstract: "Interactively fuzzy-search tabs and activate them."
     )
 
-    func run() throws {
-        guard RuntimeEnvironment.isInteractiveTerminal() else {
+    @ParentCommand var root: ChromeCLI
+
+    func run(runtime: CommandRuntime) throws {
+        guard runtime.isInteractiveTerminal() else {
             DebugLog.write("tabs switch command: non-interactive terminal detected")
             throw CLIError.scriptFailure("tabs switch requires an interactive terminal.")
         }
 
-        let service = try RuntimeEnvironment.makeTabService(ChromeCLI.currentBrowserOptions)
+        let service = try runtime.makeTabService(root.browserOptions)
         DebugLog.write("tabs switch command: resolved bundleId=\(service.browserMetadata.bundleId)")
-        try RuntimeEnvironment.runTabsSwitch(service)
+        try runtime.runTabsSwitch(service)
     }
 }
 
-struct TabsSwitchSourceCommand: ParsableCommand {
+struct TabsSwitchSourceCommand: ParsableCommand, RuntimeCommand {
     static let configuration = CommandConfiguration(
         commandName: "_switch-source",
         abstract: "Internal helper command for tabs switch.",
@@ -232,14 +202,14 @@ struct TabsSwitchSourceCommand: ParsableCommand {
     )
     var resolvedBundleId: String
 
-    func run() throws {
+    func run(runtime: CommandRuntime) throws {
         DebugLog.write("tabs switch source command: begin resolvedBundleId=\(resolvedBundleId)")
-        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId).emitRows(mode: .all, live: false)
+        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId, runtime: runtime).emitRows(mode: .all, live: false)
         DebugLog.write("tabs switch source command: completed")
     }
 }
 
-struct TabsSwitchRefreshCommand: ParsableCommand {
+struct TabsSwitchRefreshCommand: ParsableCommand, RuntimeCommand {
     static let configuration = CommandConfiguration(
         commandName: "_switch-refresh",
         abstract: "Internal helper command to refresh tabs switch cache.",
@@ -252,14 +222,14 @@ struct TabsSwitchRefreshCommand: ParsableCommand {
     )
     var resolvedBundleId: String
 
-    func run() throws {
+    func run(runtime: CommandRuntime) throws {
         DebugLog.write("tabs switch refresh command: begin resolvedBundleId=\(resolvedBundleId)")
-        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId).refreshCache()
+        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId, runtime: runtime).refreshCache()
         DebugLog.write("tabs switch refresh command: completed")
     }
 }
 
-struct TabsSwitchSourceLiveCommand: ParsableCommand {
+struct TabsSwitchSourceLiveCommand: ParsableCommand, RuntimeCommand {
     static let configuration = CommandConfiguration(
         commandName: "_switch-source-live",
         abstract: "Internal helper command for live tabs switch source.",
@@ -272,14 +242,14 @@ struct TabsSwitchSourceLiveCommand: ParsableCommand {
     )
     var resolvedBundleId: String
 
-    func run() throws {
+    func run(runtime: CommandRuntime) throws {
         DebugLog.write("tabs switch source live command: begin resolvedBundleId=\(resolvedBundleId)")
-        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId).emitRows(mode: .all, live: true)
+        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId, runtime: runtime).emitRows(mode: .all, live: true)
         DebugLog.write("tabs switch source live command: completed")
     }
 }
 
-struct TabsSwitchDuplicateSourceCommand: ParsableCommand {
+struct TabsSwitchDuplicateSourceCommand: ParsableCommand, RuntimeCommand {
     static let configuration = CommandConfiguration(
         commandName: "_switch-source-duplicates",
         abstract: "Internal helper command for duplicate tabs switch source.",
@@ -292,14 +262,14 @@ struct TabsSwitchDuplicateSourceCommand: ParsableCommand {
     )
     var resolvedBundleId: String
 
-    func run() throws {
+    func run(runtime: CommandRuntime) throws {
         DebugLog.write("tabs switch duplicate source command: begin resolvedBundleId=\(resolvedBundleId)")
-        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId).emitRows(mode: .duplicates, live: false)
+        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId, runtime: runtime).emitRows(mode: .duplicates, live: false)
         DebugLog.write("tabs switch duplicate source command: completed")
     }
 }
 
-struct TabsSwitchDuplicateSourceLiveCommand: ParsableCommand {
+struct TabsSwitchDuplicateSourceLiveCommand: ParsableCommand, RuntimeCommand {
     static let configuration = CommandConfiguration(
         commandName: "_switch-source-duplicates-live",
         abstract: "Internal helper command for live duplicate tabs switch source.",
@@ -312,9 +282,9 @@ struct TabsSwitchDuplicateSourceLiveCommand: ParsableCommand {
     )
     var resolvedBundleId: String
 
-    func run() throws {
+    func run(runtime: CommandRuntime) throws {
         DebugLog.write("tabs switch duplicate source live command: begin resolvedBundleId=\(resolvedBundleId)")
-        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId).emitRows(mode: .duplicates, live: true)
+        try makeTabSwitchScenario(resolvedBundleId: resolvedBundleId, runtime: runtime).emitRows(mode: .duplicates, live: true)
         DebugLog.write("tabs switch duplicate source live command: completed")
     }
 }
@@ -345,21 +315,21 @@ struct TabsSwitchHeaderCommand: ParsableCommand {
     }
 }
 
-private func makeTabSwitchScenario(resolvedBundleId: String) throws -> TabSwitchScenario {
-    let service = try RuntimeEnvironment.makeTabService(BrowserOptions(browser: .auto, bundleId: resolvedBundleId))
+private func makeTabSwitchScenario(resolvedBundleId: String, runtime: CommandRuntime) -> TabSwitchScenario {
+    let service = runtime.makeResolvedTabService(resolvedBundleId)
     let cache = TabSwitchCache(bundleId: service.browserMetadata.bundleId)
     return TabSwitchScenario(service: service, cache: cache)
 }
 
-struct VersionCommand: ParsableCommand {
+struct VersionCommand: ParsableCommand, RuntimeCommand {
     static let configuration = CommandConfiguration(
         commandName: "version",
         abstract: "Print the chrome-cli version."
     )
 
-    func run() throws {
+    func run(runtime: CommandRuntime) throws {
         let response = VersionResponse(version: BuildInfo.version)
-        switch RuntimeEnvironment.outputFormat() {
+        switch runtime.outputFormat {
         case .json:
             try JSONOutput.printSuccess(response)
         case .text:
