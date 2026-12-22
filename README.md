@@ -92,7 +92,7 @@ Interactive fuzzy picker powered by `fzf`; requires an interactive terminal.
 - `Ctrl-D`: toggle duplicate-only tabs (URLs matching after removing plain `#fragment` anchors; hash routes like `#/...` stay distinct)
 - `Ctrl-Y`: copy `<windowId>:<tabId>` to clipboard
 - `Ctrl-U`: copy selected tab URL to clipboard
-- `Esc`, `Ctrl-C`: quit
+- `Esc`, `Ctrl-C`: quit (exit status 0)
 
 Rows are cached per browser under `$XDG_CACHE_HOME/chrome-cli` (when `XDG_CACHE_HOME` is set),
 otherwise `~/.cache/chrome-cli`, or `NSTemporaryDirectory()/chrome-cli` if neither variable is set,
