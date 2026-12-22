@@ -1,6 +1,18 @@
 import Darwin
 import Foundation
 
+private nonisolated(unsafe) var activeFZFChildPID: pid_t = 0
+private nonisolated(unsafe) var pendingFZFSignal: Int32 = 0
+
+private func forwardSignalToFZF(_ signal: Int32) {
+    let pid = activeFZFChildPID
+    if pid > 0 {
+        _ = kill(pid, signal)
+    } else {
+        pendingFZFSignal = signal
+    }
+}
+
 struct TabSwitchFZFRunner {
     let fzfPath: String
     let pbcopyPath: String
@@ -37,6 +49,9 @@ struct TabSwitchFZFRunner {
     }
 
     private func runFZF(arguments: [String]) throws -> Int32 {
+        activeFZFChildPID = 0
+        pendingFZFSignal = 0
+
         var argv: [UnsafeMutablePointer<CChar>?] = []
         argv.reserveCapacity(arguments.count + 2)
         argv.append(strdup(fzfPath))
@@ -52,16 +67,52 @@ struct TabSwitchFZFRunner {
         }
 
         var attributes: posix_spawnattr_t?
-        posix_spawnattr_init(&attributes)
+        let initError = posix_spawnattr_init(&attributes)
+        if initError != 0 {
+            let message = String(cString: strerror(initError))
+            DebugLog.write("tabs switch runner: posix_spawnattr_init failed errno=\(initError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to prepare fzf launch: \(message)")
+        }
         defer { posix_spawnattr_destroy(&attributes) }
         var defaultSignals = sigset_t()
         sigemptyset(&defaultSignals)
         sigaddset(&defaultSignals, SIGINT)
-        posix_spawnattr_setsigdefault(&attributes, &defaultSignals)
-        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSIGDEF))
+        sigaddset(&defaultSignals, SIGTERM)
+        let sigdefaultError = posix_spawnattr_setsigdefault(&attributes, &defaultSignals)
+        if sigdefaultError != 0 {
+            let message = String(cString: strerror(sigdefaultError))
+            DebugLog.write("tabs switch runner: posix_spawnattr_setsigdefault failed errno=\(sigdefaultError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to prepare fzf launch: \(message)")
+        }
+        let flagsError = posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSIGDEF))
+        if flagsError != 0 {
+            let message = String(cString: strerror(flagsError))
+            DebugLog.write("tabs switch runner: posix_spawnattr_setflags failed errno=\(flagsError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to prepare fzf launch: \(message)")
+        }
 
-        let previousSIGINT = signal(SIGINT, SIG_IGN)
-        defer { signal(SIGINT, previousSIGINT) }
+        var action = sigaction()
+        action.__sigaction_u.__sa_handler = forwardSignalToFZF
+        action.sa_flags = 0
+        sigemptyset(&action.sa_mask)
+
+        var previousSIGINT = sigaction()
+        if sigaction(SIGINT, &action, &previousSIGINT) != 0 {
+            let signalError = errno
+            let message = String(cString: strerror(signalError))
+            DebugLog.write("tabs switch runner: sigaction SIGINT failed errno=\(signalError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to handle SIGINT: \(message)")
+        }
+        defer { sigaction(SIGINT, &previousSIGINT, nil) }
+
+        var previousSIGTERM = sigaction()
+        if sigaction(SIGTERM, &action, &previousSIGTERM) != 0 {
+            let signalError = errno
+            let message = String(cString: strerror(signalError))
+            DebugLog.write("tabs switch runner: sigaction SIGTERM failed errno=\(signalError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to handle SIGTERM: \(message)")
+        }
+        defer { sigaction(SIGTERM, &previousSIGTERM, nil) }
 
         var pid: pid_t = 0
         let spawnError = posix_spawn(&pid, fzfPath, nil, &attributes, argv, environ)
@@ -69,6 +120,14 @@ struct TabSwitchFZFRunner {
             let message = String(cString: strerror(spawnError))
             DebugLog.write("tabs switch runner: posix_spawn failed errno=\(spawnError) message=\(message)")
             throw CLIError.scriptFailure("Failed to launch fzf: \(message)")
+        }
+
+        activeFZFChildPID = pid
+        defer { activeFZFChildPID = 0 }
+        if pendingFZFSignal != 0 {
+            let pendingSignal = pendingFZFSignal
+            pendingFZFSignal = 0
+            _ = kill(pid, pendingSignal)
         }
 
         var status: Int32 = 0
