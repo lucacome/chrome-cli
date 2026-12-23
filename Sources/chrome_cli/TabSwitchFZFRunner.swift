@@ -1,15 +1,40 @@
 import Darwin
+import Dispatch
 import Foundation
 
-private nonisolated(unsafe) var activeFZFChildPID: pid_t = 0
-private nonisolated(unsafe) var pendingFZFSignal: Int32 = 0
+private final class FZFChildSignalRelay: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pid: pid_t = 0
+    private var pendingSignals: [Int32] = []
 
-private func forwardSignalToFZF(_ signal: Int32) {
-    let pid = activeFZFChildPID
-    if pid > 0 {
-        _ = kill(pid, signal)
-    } else {
-        pendingFZFSignal = signal
+    func forward(_ signal: Int32) {
+        lock.lock()
+        if pid > 0 {
+            let target = pid
+            lock.unlock()
+            _ = kill(target, signal)
+        } else {
+            pendingSignals.append(signal)
+            lock.unlock()
+        }
+    }
+
+    func attach(pid: pid_t) {
+        lock.lock()
+        self.pid = pid
+        let pending = pendingSignals
+        pendingSignals.removeAll()
+        lock.unlock()
+        for signal in pending {
+            _ = kill(pid, signal)
+        }
+    }
+
+    func detach() {
+        lock.lock()
+        pid = 0
+        pendingSignals.removeAll()
+        lock.unlock()
     }
 }
 
@@ -49,9 +74,6 @@ struct TabSwitchFZFRunner {
     }
 
     private func runFZF(arguments: [String]) throws -> Int32 {
-        activeFZFChildPID = 0
-        pendingFZFSignal = 0
-
         var argv: [UnsafeMutablePointer<CChar>?] = []
         argv.reserveCapacity(arguments.count + 2)
         argv.append(strdup(fzfPath))
@@ -91,28 +113,24 @@ struct TabSwitchFZFRunner {
             throw CLIError.scriptFailure("Failed to prepare fzf launch: \(message)")
         }
 
-        var action = sigaction()
-        action.__sigaction_u.__sa_handler = forwardSignalToFZF
-        action.sa_flags = 0
-        sigemptyset(&action.sa_mask)
+        let signalRelay = FZFChildSignalRelay()
+        let signalQueue = DispatchQueue(label: "chrome-cli.fzf-signals")
+        let sigintSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: signalQueue)
+        sigintSource.setEventHandler { signalRelay.forward(SIGINT) }
+        let sigtermSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: signalQueue)
+        sigtermSource.setEventHandler { signalRelay.forward(SIGTERM) }
 
-        var previousSIGINT = sigaction()
-        if sigaction(SIGINT, &action, &previousSIGINT) != 0 {
-            let signalError = errno
-            let message = String(cString: strerror(signalError))
-            DebugLog.write("tabs switch runner: sigaction SIGINT failed errno=\(signalError) message=\(message)")
-            throw CLIError.scriptFailure("Failed to handle SIGINT: \(message)")
-        }
-        defer { sigaction(SIGINT, &previousSIGINT, nil) }
+        let previousSIGINT = signal(SIGINT, SIG_IGN)
+        defer { signal(SIGINT, previousSIGINT) }
+        let previousSIGTERM = signal(SIGTERM, SIG_IGN)
+        defer { signal(SIGTERM, previousSIGTERM) }
 
-        var previousSIGTERM = sigaction()
-        if sigaction(SIGTERM, &action, &previousSIGTERM) != 0 {
-            let signalError = errno
-            let message = String(cString: strerror(signalError))
-            DebugLog.write("tabs switch runner: sigaction SIGTERM failed errno=\(signalError) message=\(message)")
-            throw CLIError.scriptFailure("Failed to handle SIGTERM: \(message)")
+        sigintSource.resume()
+        sigtermSource.resume()
+        defer {
+            sigintSource.cancel()
+            sigtermSource.cancel()
         }
-        defer { sigaction(SIGTERM, &previousSIGTERM, nil) }
 
         var pid: pid_t = 0
         let spawnError = posix_spawn(&pid, fzfPath, nil, &attributes, argv, environ)
@@ -122,13 +140,8 @@ struct TabSwitchFZFRunner {
             throw CLIError.scriptFailure("Failed to launch fzf: \(message)")
         }
 
-        activeFZFChildPID = pid
-        defer { activeFZFChildPID = 0 }
-        if pendingFZFSignal != 0 {
-            let pendingSignal = pendingFZFSignal
-            pendingFZFSignal = 0
-            _ = kill(pid, pendingSignal)
-        }
+        signalRelay.attach(pid: pid)
+        defer { signalRelay.detach() }
 
         var status: Int32 = 0
         var waited: pid_t
