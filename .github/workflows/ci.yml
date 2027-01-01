@@ -41,7 +41,7 @@ jobs:
         if: github.event_name != 'pull_request'
 
       - name: Setup mise
-        uses: jdx/mise-action@v5.6.2
+        uses: jdx/mise-action@v5.9.0
 
       - name: Show toolchain
         run: swift --version
