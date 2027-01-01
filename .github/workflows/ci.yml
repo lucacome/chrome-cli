@@ -82,7 +82,7 @@ jobs:
           gh release upload ${{ github.ref_name }} dist/*.tar.gz dist/*.sha256.txt --clobber
 
       - name: Update Homebrew formula
-        uses: dawidd6/action-homebrew-bump-formula@v11
+        uses: dawidd6/action-homebrew-bump-formula@v12
         if: github.ref_type == 'tag'
         with:
           token: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}

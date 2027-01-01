@@ -5,7 +5,7 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
-        - 'dawidd6/action-homebrew-bump-formula@v11'
+        - 'dawidd6/action-homebrew-bump-formula@v12'
         - 'jdx/mise-action@v5.9.0'
         - 'lucacome/draft-release@v2.2.3'
     '.github/workflows/codeql.yml':
@@ -36,9 +36,9 @@ dependencies:
         commit: 'sha1-bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13'
         owner_id: 44036562
         repo_id: 177139928
-    'dawidd6/action-homebrew-bump-formula@v11':
-        ref: 'v11'
-        commit: 'sha1-346ef10bbd55df1c9c70fbaa6b016d26876eefb1'
+    'dawidd6/action-homebrew-bump-formula@v12':
+        ref: 'v12'
+        commit: 'sha1-e75c4bf704b7c14f14327c5a0d5cb49bae2fb52c'
         owner_id: 9713907
         repo_id: 245265260
     'github/codeql-action@v4.39.7':
