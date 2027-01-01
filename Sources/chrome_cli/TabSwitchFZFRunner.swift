@@ -6,35 +6,46 @@ private final class FZFChildSignalRelay: @unchecked Sendable {
     private let lock = NSLock()
     private var pid: pid_t = 0
     private var pendingSignals: [Int32] = []
+    private var sigtermForwarded = false
+    private var detached = false
 
     func forward(_ signal: Int32) {
         lock.lock()
+        defer { lock.unlock() }
+        guard !detached else { return }
         if pid > 0 {
-            let target = pid
-            lock.unlock()
-            _ = kill(target, signal)
+            if kill(pid, signal) == 0, signal == SIGTERM {
+                sigtermForwarded = true
+            }
         } else {
             pendingSignals.append(signal)
-            lock.unlock()
         }
     }
 
     func attach(pid: pid_t) {
         lock.lock()
+        defer { lock.unlock() }
         self.pid = pid
-        let pending = pendingSignals
-        pendingSignals.removeAll()
-        lock.unlock()
-        for signal in pending {
-            _ = kill(pid, signal)
+        for signal in pendingSignals {
+            if kill(pid, signal) == 0, signal == SIGTERM {
+                sigtermForwarded = true
+            }
         }
+        pendingSignals.removeAll()
     }
 
     func detach() {
         lock.lock()
+        detached = true
         pid = 0
         pendingSignals.removeAll()
         lock.unlock()
+    }
+
+    var didForwardSIGTERM: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return sigtermForwarded
     }
 }
 
@@ -51,16 +62,19 @@ struct TabSwitchFZFRunner {
         DebugLog.write("tabs switch runner: fzfArgs=\(args)")
         DebugLog.write("tabs switch runner: launching via posix_spawn")
 
-        let waitStatus = try runFZF(arguments: args)
-        let exitCode = Self.exitCode(fromWaitStatus: waitStatus)
-        DebugLog.write("tabs switch runner: fzf exited waitStatus=\(waitStatus) exitCode=\(exitCode)")
+        let result = try runFZF(arguments: args)
+        let exitCode = Self.exitCode(
+            fromWaitStatus: result.status,
+            forwardedSIGTERM: result.forwardedSIGTERM
+        )
+        DebugLog.write("tabs switch runner: fzf exited waitStatus=\(result.status) exitCode=\(exitCode)")
         if exitCode != 0 {
             Foundation.exit(exitCode)
         }
     }
 
-    // Treat fzf's abort (Ctrl-C/Esc, 130) as a normal quit.
-    static func exitCode(fromWaitStatus status: Int32) -> Int32 {
+    // Treat fzf's abort (Ctrl-C/Esc, 130) as a normal quit unless SIGTERM caused it.
+    static func exitCode(fromWaitStatus status: Int32, forwardedSIGTERM: Bool = false) -> Int32 {
         let signal = status & 0x7f
         let code: Int32
         if signal == 0 {
@@ -70,10 +84,23 @@ struct TabSwitchFZFRunner {
         } else {
             code = 128 + signal
         }
-        return code == 130 ? 0 : code
+        return code == 130 && !forwardedSIGTERM ? 0 : code
     }
 
-    private func runFZF(arguments: [String]) throws -> Int32 {
+    private func runFZF(arguments: [String]) throws -> (status: Int32, forwardedSIGTERM: Bool) {
+        var blockedSignals = sigset_t()
+        sigemptyset(&blockedSignals)
+        sigaddset(&blockedSignals, SIGINT)
+        sigaddset(&blockedSignals, SIGTERM)
+        var previousMask = sigset_t()
+        let blockError = pthread_sigmask(SIG_BLOCK, &blockedSignals, &previousMask)
+        if blockError != 0 {
+            let message = String(cString: strerror(blockError))
+            DebugLog.write("tabs switch runner: pthread_sigmask block failed errno=\(blockError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to block signals: \(message)")
+        }
+        defer { pthread_sigmask(SIG_SETMASK, &previousMask, nil) }
+
         var argv: [UnsafeMutablePointer<CChar>?] = []
         argv.reserveCapacity(arguments.count + 2)
         argv.append(strdup(fzfPath))
@@ -106,12 +133,28 @@ struct TabSwitchFZFRunner {
             DebugLog.write("tabs switch runner: posix_spawnattr_setsigdefault failed errno=\(sigdefaultError) message=\(message)")
             throw CLIError.scriptFailure("Failed to prepare fzf launch: \(message)")
         }
-        let flagsError = posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSIGDEF))
+        let flagsError = posix_spawnattr_setflags(
+            &attributes,
+            Int16(POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK)
+        )
         if flagsError != 0 {
             let message = String(cString: strerror(flagsError))
             DebugLog.write("tabs switch runner: posix_spawnattr_setflags failed errno=\(flagsError) message=\(message)")
             throw CLIError.scriptFailure("Failed to prepare fzf launch: \(message)")
         }
+        var childSignals = sigset_t()
+        sigemptyset(&childSignals)
+        let sigmaskError = posix_spawnattr_setsigmask(&attributes, &childSignals)
+        if sigmaskError != 0 {
+            let message = String(cString: strerror(sigmaskError))
+            DebugLog.write("tabs switch runner: posix_spawnattr_setsigmask failed errno=\(sigmaskError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to prepare fzf launch: \(message)")
+        }
+
+        let previousSIGINT = signal(SIGINT, SIG_IGN)
+        defer { signal(SIGINT, previousSIGINT) }
+        let previousSIGTERM = signal(SIGTERM, SIG_IGN)
+        defer { signal(SIGTERM, previousSIGTERM) }
 
         let signalRelay = FZFChildSignalRelay()
         let signalQueue = DispatchQueue(label: "chrome-cli.fzf-signals")
@@ -119,11 +162,6 @@ struct TabSwitchFZFRunner {
         sigintSource.setEventHandler { signalRelay.forward(SIGINT) }
         let sigtermSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: signalQueue)
         sigtermSource.setEventHandler { signalRelay.forward(SIGTERM) }
-
-        let previousSIGINT = signal(SIGINT, SIG_IGN)
-        defer { signal(SIGINT, previousSIGINT) }
-        let previousSIGTERM = signal(SIGTERM, SIG_IGN)
-        defer { signal(SIGTERM, previousSIGTERM) }
 
         sigintSource.resume()
         sigtermSource.resume()
@@ -143,6 +181,29 @@ struct TabSwitchFZFRunner {
         signalRelay.attach(pid: pid)
         defer { signalRelay.detach() }
 
+        let unblockError = pthread_sigmask(SIG_SETMASK, &previousMask, nil)
+        if unblockError != 0 {
+            let message = String(cString: strerror(unblockError))
+            DebugLog.write("tabs switch runner: pthread_sigmask unblock failed errno=\(unblockError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to unblock signals: \(message)")
+        }
+
+        var info = siginfo_t()
+        var waitedInfo: Int32
+        repeat {
+            waitedInfo = waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT)
+        } while waitedInfo == -1 && errno == EINTR
+
+        if waitedInfo == -1 {
+            let waitError = errno
+            let message = String(cString: strerror(waitError))
+            DebugLog.write("tabs switch runner: waitid failed errno=\(waitError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to wait for fzf: \(message)")
+        }
+
+        signalRelay.detach()
+        let forwardedSIGTERM = signalRelay.didForwardSIGTERM
+
         var status: Int32 = 0
         var waited: pid_t
         repeat {
@@ -153,9 +214,9 @@ struct TabSwitchFZFRunner {
             let waitError = errno
             let message = String(cString: strerror(waitError))
             DebugLog.write("tabs switch runner: waitpid failed errno=\(waitError) message=\(message)")
-            throw CLIError.scriptFailure("Failed to wait for fzf: \(message)")
+            throw CLIError.scriptFailure("Failed to reap fzf: \(message)")
         }
-        return status
+        return (status, forwardedSIGTERM)
     }
 
     func arguments(binaryCommand: String, bundleId: String) -> [String] {
