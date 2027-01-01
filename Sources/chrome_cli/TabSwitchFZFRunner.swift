@@ -6,7 +6,6 @@ private final class FZFChildSignalRelay: @unchecked Sendable {
     private let lock = NSLock()
     private var pid: pid_t = 0
     private var pendingSignals: [Int32] = []
-    private var sigtermForwarded = false
     private var detached = false
 
     func forward(_ signal: Int32) {
@@ -14,9 +13,8 @@ private final class FZFChildSignalRelay: @unchecked Sendable {
         defer { lock.unlock() }
         guard !detached else { return }
         if pid > 0 {
-            if kill(pid, signal) == 0, signal == SIGTERM {
-                sigtermForwarded = true
-            }
+            guard !childHasExited(pid: pid) else { return }
+            _ = kill(pid, signal)
         } else {
             pendingSignals.append(signal)
         }
@@ -27,11 +25,19 @@ private final class FZFChildSignalRelay: @unchecked Sendable {
         defer { lock.unlock() }
         self.pid = pid
         for signal in pendingSignals {
-            if kill(pid, signal) == 0, signal == SIGTERM {
-                sigtermForwarded = true
-            }
+            guard !childHasExited(pid: pid) else { break }
+            _ = kill(pid, signal)
         }
         pendingSignals.removeAll()
+    }
+
+    private func childHasExited(pid: pid_t) -> Bool {
+        var info = siginfo_t()
+        var result: Int32
+        repeat {
+            result = waitid(P_PID, id_t(pid), &info, WEXITED | WNOHANG | WNOWAIT)
+        } while result == -1 && errno == EINTR
+        return result == 0 && info.si_pid == pid
     }
 
     func detach() {
@@ -40,12 +46,6 @@ private final class FZFChildSignalRelay: @unchecked Sendable {
         pid = 0
         pendingSignals.removeAll()
         lock.unlock()
-    }
-
-    var didForwardSIGTERM: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return sigtermForwarded
     }
 }
 
@@ -156,6 +156,29 @@ struct TabSwitchFZFRunner {
         let previousSIGTERM = signal(SIGTERM, SIG_IGN)
         defer { signal(SIGTERM, previousSIGTERM) }
 
+        let sigtermKQ = kqueue()
+        if sigtermKQ == -1 {
+            let kqueueError = errno
+            let message = String(cString: strerror(kqueueError))
+            DebugLog.write("tabs switch runner: kqueue failed errno=\(kqueueError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to monitor SIGTERM: \(message)")
+        }
+        defer { close(sigtermKQ) }
+        var sigtermChange = kevent(
+            ident: UInt(SIGTERM),
+            filter: Int16(EVFILT_SIGNAL),
+            flags: UInt16(EV_ADD | EV_ENABLE),
+            fflags: 0,
+            data: 0,
+            udata: nil
+        )
+        if kevent(sigtermKQ, &sigtermChange, 1, nil, 0, nil) == -1 {
+            let eventError = errno
+            let message = String(cString: strerror(eventError))
+            DebugLog.write("tabs switch runner: SIGTERM kevent registration failed errno=\(eventError) message=\(message)")
+            throw CLIError.scriptFailure("Failed to monitor SIGTERM: \(message)")
+        }
+
         let signalRelay = FZFChildSignalRelay()
         let signalQueue = DispatchQueue(label: "chrome-cli.fzf-signals")
         let sigintSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: signalQueue)
@@ -201,8 +224,9 @@ struct TabSwitchFZFRunner {
             throw CLIError.scriptFailure("Failed to wait for fzf: \(message)")
         }
 
+        let sigtermObserved = pollSIGTERM(kqueue: sigtermKQ)
         signalRelay.detach()
-        let forwardedSIGTERM = signalRelay.didForwardSIGTERM
+        let forwardedSIGTERM = sigtermObserved
 
         var status: Int32 = 0
         var waited: pid_t
@@ -217,6 +241,22 @@ struct TabSwitchFZFRunner {
             throw CLIError.scriptFailure("Failed to reap fzf: \(message)")
         }
         return (status, forwardedSIGTERM)
+    }
+
+    private func pollSIGTERM(kqueue: Int32) -> Bool {
+        var event = kevent()
+        var timeout = timespec(tv_sec: 0, tv_nsec: 0)
+        var count: Int32
+        repeat {
+            count = kevent(kqueue, nil, 0, &event, 1, &timeout)
+        } while count == -1 && errno == EINTR
+        if count == -1 {
+            let pollError = errno
+            let message = String(cString: strerror(pollError))
+            DebugLog.write("tabs switch runner: SIGTERM kevent poll failed errno=\(pollError) message=\(message)")
+            return false
+        }
+        return count > 0 && event.filter == Int16(EVFILT_SIGNAL) && event.ident == UInt(SIGTERM)
     }
 
     func arguments(binaryCommand: String, bundleId: String) -> [String] {
